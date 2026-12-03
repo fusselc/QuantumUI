@@ -53,8 +53,8 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 
 ## Active Task Queue (Next Up)
 
-1. ~~**CI & Dependabot hardening:** Add `ruff`, `mypy`, pip/npm caching, `concurrency`, and read-only permissions to `.github/workflows/ci.yml`; add `.github/dependabot.yml` grouping minor/patch updates separately from major bumps.~~ *(Completed on branch)*
-2. **Coordinated `/frontend` dependency upgrade:** Upgrade `vite`, `@vitejs/plugin-react`, and `source-map-js` (CVE-2026-93749) together and regenerate `frontend/package-lock.json` cleanly.
+1. ~~**CI & Dependabot hardening:** Add `ruff`, `mypy`, pip/npm caching, `concurrency`, and read-only permissions to `.github/workflows/ci.yml`; add `.github/dependabot.yml` grouping minor/patch updates separately from major bumps.~~ *(Completed)*
+2. ~~**Coordinated `/frontend` dependency upgrade:** Upgrade `vite`, `@vitejs/plugin-react`, and `source-map-js` (CVE-2026-93749) together and regenerate `frontend/package-lock.json` cleanly.~~ *(Completed)*
 3. **Frontend linting & tests:** Install `eslint` so `npm run lint` works, and add Vitest + React Testing Library + `axe-core` with an `npm test` script wired into CI.
 4. **Phase 2 (once Tasks 1-3 are green):** Noise-oriented Aer templates, side-by-side result comparisons, "what changed?" code diff view, and golden-set Qiskit evaluation suite.
 
