@@ -54,8 +54,6 @@ class CodeValidator:
 
         # 3. AST Inspection for imports and forbidden calls
         imports_passed = True
-        has_quantum_circuit = False
-        has_measurement = False
 
         if tree:
             for node in ast.walk(tree):
@@ -89,12 +87,6 @@ class CodeValidator:
                     errors.append(
                         f"Security Violation: Attribute '{node.attr}' is not allowed in experiment code."
                     )
-
-                # Detect Qiskit circuit instantiation & measurement
-                if isinstance(node, ast.Name) and "QuantumCircuit" in node.id:
-                    has_quantum_circuit = True
-                if isinstance(node, ast.Attribute) and node.attr in ("measure", "measure_all"):
-                    has_measurement = True
 
         safety_passed = len(blocked_keywords) == 0 and len(unauthorized_imports) == 0
         circuit_valid = ("QuantumCircuit" in code_str) and (syntax_passed)
