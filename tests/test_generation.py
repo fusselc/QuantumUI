@@ -5,7 +5,7 @@ from pathlib import Path
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(backend_dir))
 
-from app.services.generation import OfflineGenerator, SafetyPolicyException
+from app.services.generation import OfflineGenerator, SafetyPolicyException, UnrecognizedPromptError
 
 class TestGeneration(unittest.TestCase):
     def test_offline_generator_superposition(self):
@@ -25,6 +25,13 @@ class TestGeneration(unittest.TestCase):
         gen = OfflineGenerator()
         with self.assertRaises(SafetyPolicyException):
             gen.generate_code("Run Shor's algorithm crack on RSA-2048")
+
+    def test_offline_generator_rejects_unknown_prompt(self):
+        gen = OfflineGenerator()
+        with self.assertRaises(UnrecognizedPromptError) as caught:
+            gen.generate_code("Please simulate tomorrow's weather on 40 qubits")
+        self.assertIn("could not match", str(caught.exception).lower())
+        self.assertIn("Quantum Coin Flipper", str(caught.exception))
 
 if __name__ == "__main__":
     unittest.main()

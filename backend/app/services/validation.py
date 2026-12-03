@@ -84,6 +84,12 @@ class CodeValidator:
                             imports_passed = False
                             errors.append(f"Security Violation: Built-in function '{node.func.id}()' is prohibited.")
 
+                elif isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+                    imports_passed = False
+                    errors.append(
+                        f"Security Violation: Attribute '{node.attr}' is not allowed in experiment code."
+                    )
+
                 # Detect Qiskit circuit instantiation & measurement
                 if isinstance(node, ast.Name) and "QuantumCircuit" in node.id:
                     has_quantum_circuit = True

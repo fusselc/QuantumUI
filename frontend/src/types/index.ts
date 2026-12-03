@@ -78,6 +78,15 @@ export interface Provenance {
   hardware_confirmed: boolean;
 }
 
+export interface CircuitOperation {
+  name: string;
+  label: string;
+  qubits: number[];
+  clbits: number[];
+  parameters: string[];
+  summary: string;
+}
+
 export interface ExperimentRecord {
   experiment_id: string;
   owner_id: string;
@@ -94,6 +103,8 @@ export interface ExperimentRecord {
     timestamp: string;
   }>;
   circuit_description?: string;
+  circuit_operations: CircuitOperation[];
+  circuit_source_code?: string;
   validation_report?: ValidationReport;
   execution_config: ExecutionConfig;
   execution_result: ExecutionResult;

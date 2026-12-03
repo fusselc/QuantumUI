@@ -5,10 +5,24 @@ from typing import List, Optional, Dict
 from uuid import UUID
 from app.models.schemas import ExperimentRecord
 
+def default_storage_dir() -> Path:
+    """Private experiment files live under the checkout, not a temp directory."""
+    configured = os.getenv("QUANTUMUI_DATA_DIR")
+    if configured:
+        return Path(configured)
+
+    here = Path(__file__).resolve()
+    backend_root = here.parents[2]
+    repo_root = here.parents[3]
+    if (repo_root / "frontend").exists():
+        return repo_root / "data" / "experiments"
+    return backend_root / "data" / "experiments"
+
+
 class ExperimentStore:
     def __init__(self, storage_dir: Optional[Path] = None):
         if storage_dir is None:
-            self.storage_dir = Path(os.getenv("QUANTUMUI_DATA_DIR", "/tmp/quantumui_data/experiments"))
+            self.storage_dir = default_storage_dir()
         else:
             self.storage_dir = Path(storage_dir)
         self.storage_dir.mkdir(parents=True, exist_ok=True)

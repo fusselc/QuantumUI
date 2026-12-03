@@ -112,9 +112,18 @@ class SharingState(CompatBaseModel):
     consent_timestamps: Dict[str, str] = Field(default_factory=dict)
 
 
+class CircuitOperation(CompatBaseModel):
+    name: str
+    label: str
+    qubits: List[int] = Field(default_factory=list)
+    clbits: List[int] = Field(default_factory=list)
+    parameters: List[str] = Field(default_factory=list)
+    summary: str
+
+
 class Provenance(CompatBaseModel):
-    qiskit_version: str = Field(default="1.2.0")
-    qiskit_aer_version: str = Field(default="0.15.0")
+    qiskit_version: str = Field(default="unknown")
+    qiskit_aer_version: str = Field(default="unknown")
     adapter_used: str = Field(default="offline_generator")
     schema_version: str = Field(default="1.0.0")
     hardware_confirmed: bool = Field(default=False)
@@ -131,6 +140,8 @@ class ExperimentRecord(CompatBaseModel):
     user_edited_code: Optional[str] = None
     code_version_history: List[Dict[str, Any]] = Field(default_factory=list)
     circuit_description: Optional[str] = None
+    circuit_operations: List[CircuitOperation] = Field(default_factory=list)
+    circuit_source_code: Optional[str] = None
     validation_report: Optional[ValidationReport] = None
     execution_config: ExecutionConfig = Field(default_factory=ExecutionConfig)
     execution_result: ExecutionResult = Field(default_factory=ExecutionResult)
@@ -156,6 +167,7 @@ class ValidateCodeRequest(CompatBaseModel):
 
 class ExecuteExperimentRequest(CompatBaseModel):
     execution_config: Optional[ExecutionConfig] = None
+    code: Optional[str] = Field(default=None, description="Circuit code currently shown in the editor.")
     hardware_confirmation_token: Optional[str] = None
 
 
