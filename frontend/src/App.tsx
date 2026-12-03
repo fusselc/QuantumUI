@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { api } from './api/client';
 import {
   Template,
-  ExperimentRecord,
-  ProviderInfo
+  ExperimentRecord
 } from './types';
 import { StatusBadge } from './components/StatusBadge';
 import { PromptBox } from './components/PromptBox';
@@ -17,7 +16,6 @@ import { Atom, Shield, AlertCircle } from 'lucide-react';
 
 export const App: React.FC = () => {
   const [templates, setTemplates] = useState<Template[]>([]);
-  const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
   const [promptText, setPromptText] = useState('');
   const [experiment, setExperiment] = useState<ExperimentRecord | null>(null);
@@ -28,12 +26,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     async function loadInitial() {
       try {
-        const [tpls, provs] = await Promise.all([
-          api.getTemplates(),
-          api.getProviders()
-        ]);
+        const tpls = await api.getTemplates();
         setTemplates(tpls);
-        setProviders(provs);
         if (tpls.length > 0) {
           handleSelectTemplate(tpls[0]);
         }
@@ -97,15 +91,16 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleExecute = async (hwToken?: string) => {
+  const handleExecute = async () => {
     if (!experiment) return;
     setErrorMessage(null);
     setLoading(true);
     try {
+      const code = experiment.user_edited_code || experiment.generated_code;
       const updated = await api.executeExperiment(
         experiment.experiment_id,
-        experiment.execution_config,
-        hwToken
+        { ...experiment.execution_config, backend_id: 'aer_simulator' },
+        code
       );
       setExperiment(updated);
     } catch (err: any) {
@@ -115,30 +110,19 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleUpdateSharing = async (partial: Partial<ExperimentRecord['sharing_state']>) => {
-    if (!experiment) return;
-    try {
-      const updated = await api.updateSharing(experiment.experiment_id, partial);
-      setExperiment(updated);
-    } catch (err: any) {
-      setErrorMessage(err.detail || err.message);
-    }
-  };
-
   const handleExportNotebook = () => {
     if (!experiment) return;
     window.open(`${import.meta.env.VITE_API_URL || 'http://localhost:8000/v1'}/experiments/${experiment.experiment_id}/export/notebook`, '_blank');
   };
 
-  const handleOpenColab = async () => {
-    if (!experiment) return;
-    try {
-      const res = await api.getColabUrl(experiment.experiment_id);
-      window.open(res.colab_url, '_blank');
-    } catch (err: any) {
-      setErrorMessage(err.detail || err.message);
-    }
-  };
+  const editorCode = experiment
+    ? (experiment.user_edited_code || experiment.generated_code)
+    : '';
+  const circuitIsStale = Boolean(
+    experiment &&
+    experiment.circuit_source_code &&
+    editorCode !== experiment.circuit_source_code
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100 font-sans">
@@ -150,9 +134,9 @@ export const App: React.FC = () => {
           </div>
           <div>
             <h1 className="text-base font-bold text-slate-100 tracking-tight flex items-center gap-2">
-              QuantumUI <span className="text-xs text-cyan-400 font-mono font-normal border border-cyan-800/60 bg-cyan-950/60 px-1.5 py-0.5 rounded">v1.0-MVP</span>
+              QuantumUI <span className="text-xs text-cyan-400 font-mono font-normal border border-cyan-800/60 bg-cyan-950/60 px-1.5 py-0.5 rounded">v0.1.0</span>
             </h1>
-            <p className="text-[11px] text-slate-400">No-Code Quantum Cloud Gateway & Experimenter</p>
+            <p className="text-[11px] text-slate-400">Local quantum simulator lab</p>
           </div>
         </div>
 
@@ -204,8 +188,9 @@ export const App: React.FC = () => {
         {/* Right Column: Visual Circuit, Code, Execution & Results (7 Cols) */}
         <section className="lg:col-span-7 flex flex-col gap-4">
           <CircuitVisualizer
-            code={experiment ? (experiment.user_edited_code || experiment.generated_code) : ''}
+            operations={experiment?.circuit_operations || []}
             circuitDescription={experiment?.circuit_description}
+            stale={circuitIsStale}
           />
 
           <CodePanel
@@ -220,8 +205,7 @@ export const App: React.FC = () => {
           {experiment && (
             <ExecutionControlBar
               config={experiment.execution_config}
-              providers={providers}
-              onConfigChange={(newCfg) => setExperiment({ ...experiment, execution_config: newCfg })}
+              onConfigChange={(newCfg) => setExperiment({ ...experiment, execution_config: { ...newCfg, backend_id: 'aer_simulator' } })}
               onExecute={handleExecute}
               isLoading={loading}
             />
@@ -233,13 +217,7 @@ export const App: React.FC = () => {
           />
 
           {experiment && (
-            <SharingPanel
-              experimentId={experiment.experiment_id}
-              sharingState={experiment.sharing_state}
-              onUpdateSharing={handleUpdateSharing}
-              onExportNotebook={handleExportNotebook}
-              onOpenColab={handleOpenColab}
-            />
+            <SharingPanel onExportNotebook={handleExportNotebook} />
           )}
         </section>
       </main>

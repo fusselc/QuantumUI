@@ -1,6 +1,4 @@
-import json
-import urllib.parse
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from app.models.schemas import ExperimentRecord
 
 class ExportService:
@@ -88,10 +86,3 @@ class ExportService:
             "nbformat": 4,
             "nbformat_minor": 5
         }
-
-    @staticmethod
-    def get_google_colab_url(record: ExperimentRecord, github_repo: Optional[str] = None) -> str:
-        """Generates one-click Google Colab launch URL."""
-        if github_repo:
-            return f"https://colab.research.google.com/github/{github_repo}/blob/main/experiments/{record.experiment_id}.ipynb"
-        return f"https://colab.research.google.com/#create=true"

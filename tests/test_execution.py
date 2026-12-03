@@ -23,6 +23,10 @@ qc.measure(0, 0)
         self.assertIn("1", result.raw_result)
         self.assertTrue(350 <= result.raw_result["0"] <= 650)
         self.assertTrue(350 <= result.raw_result["1"] <= 650)
+        self.assertEqual(result.backend_metadata["simulator"], "aer_simulator")
+        self.assertEqual(result.backend_metadata["shots"], 1000)
+        self.assertIn("qiskit_version", result.backend_metadata)
+        self.assertNotEqual(result.backend_metadata["qiskit_version"], "unknown")
 
     def test_simulate_bell_state(self):
         code = """from qiskit import QuantumCircuit
@@ -38,6 +42,8 @@ qc.measure([0, 1], [0, 1])
         self.assertIn("11", result.raw_result)
         self.assertEqual(result.raw_result.get("01", 0), 0)
         self.assertEqual(result.raw_result.get("10", 0), 0)
+        self.assertEqual(sum(result.raw_result.values()), 1000)
+        self.assertEqual(result.backend_metadata["simulator"], "aer_simulator")
 
     def test_hardware_execution_safety_gate(self):
         code = """from qiskit import QuantumCircuit
@@ -46,9 +52,10 @@ qc.h(0)
 qc.measure(0, 0)
 """
         config = ExecutionConfig(backend_id="ibm_sherbrooke", shots=1000)
-        result = ExecutionService.execute(code, config, hardware_confirmed=False)
+        result = ExecutionService.execute(code, config)
         self.assertEqual(result.status, ExecutionStatus.FAILED)
-        self.assertIn("Hardware Safety Block", result.error_message)
+        self.assertIn("not available", result.error_message.lower())
+        self.assertIsNone(result.raw_result)
 
 if __name__ == "__main__":
     unittest.main()

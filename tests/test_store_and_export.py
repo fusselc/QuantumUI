@@ -34,6 +34,20 @@ class TestStoreAndExport(unittest.TestCase):
             self.assertTrue(deleted)
             self.assertIsNone(store.get(rec.experiment_id))
 
+    def test_default_storage_is_checkout_data(self):
+        import os
+        from app.services.store import default_storage_dir
+
+        previous = os.environ.pop("QUANTUMUI_DATA_DIR", None)
+        try:
+            path = default_storage_dir()
+        finally:
+            if previous is not None:
+                os.environ["QUANTUMUI_DATA_DIR"] = previous
+        self.assertEqual(path.name, "experiments")
+        self.assertEqual(path.parent.name, "data")
+        self.assertNotIn("tmp", path.parts)
+
     def test_export_jupyter_notebook(self):
         rec = ExperimentRecord(
             experiment_id=uuid4(),
@@ -42,7 +56,13 @@ class TestStoreAndExport(unittest.TestCase):
         )
         nb = ExportService.to_jupyter_notebook(rec)
         self.assertIn("cells", nb)
-        self.assertTrue(any("Superposition test" in "".join(c.get("source", [])) for c in nb["cells"]))
+        notebook_text = "\n".join("".join(cell.get("source", [])) for cell in nb["cells"])
+        self.assertIn("Superposition test", notebook_text)
+        self.assertIn("qc.h(0)", notebook_text)
+        lowered = notebook_text.lower()
+        self.assertNotIn("api_key", lowered)
+        self.assertNotIn("ibmq_api_token", lowered)
+        self.assertNotIn("openai", lowered)
 
 if __name__ == "__main__":
     unittest.main()

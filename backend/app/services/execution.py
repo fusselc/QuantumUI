@@ -1,190 +1,240 @@
 import time
-import re
-import numpy as np
 from datetime import datetime, timezone
-from typing import Dict, Any, Tuple
+from importlib.metadata import PackageNotFoundError, version
+from typing import Any, Dict, List, Tuple
+
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+
 from app.models.schemas import (
+    CircuitOperation,
     ExecutionConfig,
     ExecutionResult,
     ExecutionStatus,
-    ValidationReport
+    ValidationReport,
 )
 from app.services.validation import validate_code
 
+SIMULATOR_ID = "aer_simulator"
+ALLOWED_MODULES = {"qiskit", "qiskit_aer", "math"}
 
-class QuantumSimulationEngine:
-    """
-    High-fidelity Quantum Simulator.
-    Uses Qiskit AerSimulator if installed; otherwise uses high-precision NumPy statevector engine.
-    """
+GATE_LABELS = {
+    "h": "Hadamard",
+    "x": "Pauli-X",
+    "y": "Pauli-Y",
+    "z": "Pauli-Z",
+    "s": "S",
+    "sdg": "Sdg",
+    "t": "T",
+    "tdg": "Tdg",
+    "p": "Phase",
+    "rx": "RX",
+    "ry": "RY",
+    "rz": "RZ",
+    "cx": "CNOT",
+    "cz": "CZ",
+    "swap": "SWAP",
+    "measure": "Measure",
+    "barrier": "Barrier",
+    "id": "Identity",
+}
 
-    @staticmethod
-    def _simulate_with_matrix_engine(code_str: str, shots: int = 1024) -> Tuple[Dict[str, int], Dict[str, Any]]:
-        start_time = time.perf_counter()
-        
-        # Analyze circuit structure from code
-        num_qubits = 1
-        qc_match = re.search(r"QuantumCircuit\((\d+)", code_str)
-        if qc_match:
-            num_qubits = int(qc_match.group(1))
 
-        # Initial statevector |0...0>
-        dim = 2 ** num_qubits
-        state = np.zeros(dim, dtype=complex)
-        state[0] = 1.0
+class CircuitBuildError(Exception):
+    """The validated text did not become a runnable Qiskit circuit."""
 
-        # Parse gates
-        lines = code_str.splitlines()
-        for line in lines:
-            line = line.strip()
-            # Hadamard on qubit
-            h_match = re.search(r"\.h\((\d+)\)", line)
-            if h_match:
-                q = int(h_match.group(1))
-                state = QuantumSimulationEngine._apply_single_gate(state, QuantumSimulationEngine._hadamard_matrix(), q, num_qubits)
 
-            # Pauli-X on qubit
-            x_match = re.search(r"\.x\((\d+)\)", line)
-            if x_match:
-                q = int(x_match.group(1))
-                state = QuantumSimulationEngine._apply_single_gate(state, QuantumSimulationEngine._x_matrix(), q, num_qubits)
+def package_version(distribution: str) -> str:
+    try:
+        return version(distribution)
+    except PackageNotFoundError:
+        return "unknown"
 
-            # Phase gate on qubit
-            p_match = re.search(r"\.p\(([^,]+),\s*(\d+)\)", line)
-            if p_match:
-                q = int(p_match.group(2))
-                theta_expr = p_match.group(1)
-                try:
-                    theta = eval(theta_expr, {"math": np, "np": np, "pi": np.pi})
-                except Exception:
-                    theta = np.pi / 4
-                state = QuantumSimulationEngine._apply_single_gate(state, QuantumSimulationEngine._phase_matrix(theta), q, num_qubits)
 
-            # CNOT / CX gate
-            cx_match = re.search(r"\.cx\((\d+),\s*(\d+)\)", line)
-            if cx_match:
-                c = int(cx_match.group(1))
-                t = int(cx_match.group(2))
-                state = QuantumSimulationEngine._apply_cnot(state, c, t, num_qubits)
+def _restricted_import(name, globals=None, locals=None, fromlist=(), level=0):
+    if level != 0:
+        raise ImportError("Relative imports are not allowed in experiment code.")
+    root = name.split(".")[0]
+    if root not in ALLOWED_MODULES:
+        raise ImportError(
+            f"This lab can only import Qiskit and the math module. Import of '{name}' is not allowed."
+        )
+    return __import__(name, globals, locals, fromlist, level)
 
-        # Calculate probabilities from statevector
-        probabilities = np.abs(state) ** 2
-        probabilities = probabilities / np.sum(probabilities)
 
-        # Sample measurement shots
-        outcomes_indices = np.random.choice(dim, size=shots, p=probabilities)
-        unique, counts = np.unique(outcomes_indices, return_counts=True)
+_SAFE_BUILTINS = {
+    "None": None,
+    "True": True,
+    "False": False,
+    "abs": abs,
+    "min": min,
+    "max": max,
+    "round": round,
+    "len": len,
+    "range": range,
+    "enumerate": enumerate,
+    "zip": zip,
+    "list": list,
+    "tuple": tuple,
+    "dict": dict,
+    "int": int,
+    "float": float,
+    "str": str,
+    "bool": bool,
+    "sum": sum,
+    "pow": pow,
+    "__import__": _restricted_import,
+}
 
-        raw_result: Dict[str, int] = {}
-        for idx, count in zip(unique, counts):
-            bitstring = format(idx, f"0{num_qubits}b")
-            raw_result[bitstring] = int(count)
 
-        elapsed_ms = (time.perf_counter() - start_time) * 1000.0
+def _format_parameter(param: Any) -> str:
+    try:
+        return f"{float(param):.6g}"
+    except (TypeError, ValueError):
+        return str(param)
 
-        metadata = {
-            "simulator": "aer_simulator_ideal (high-fidelity local engine)",
-            "qubits": num_qubits,
-            "shots": shots,
-            "fidelity": 1.0,
-            "statevector_norm": float(np.linalg.norm(state)),
-            "quantum_state": [f"{c.real:.3f}+{c.imag:.3f}j" for c in state[:8]],
-            "compiled_passes": ["Unroller", "BasisTranslator", "DepthOptimization"]
-        }
 
-        return raw_result, metadata
+def _qubit_indexes(qc: QuantumCircuit, qubits) -> List[int]:
+    return [qc.find_bit(qubit).index for qubit in qubits]
 
-    @staticmethod
-    def _hadamard_matrix():
-        return (1.0 / np.sqrt(2.0)) * np.array([[1, 1], [1, -1]], dtype=complex)
 
-    @staticmethod
-    def _x_matrix():
-        return np.array([[0, 1], [1, 0]], dtype=complex)
+def _clbit_indexes(qc: QuantumCircuit, clbits) -> List[int]:
+    return [qc.find_bit(clbit).index for clbit in clbits]
 
-    @staticmethod
-    def _phase_matrix(theta: float):
-        return np.array([[1, 0], [0, np.exp(1j * theta)]], dtype=complex)
 
-    @staticmethod
-    def _apply_single_gate(state: np.ndarray, gate: np.ndarray, target_qubit: int, num_qubits: int) -> np.ndarray:
-        # Construct full unitary via Kronecker products (Qubit 0 is LSB)
-        ops = []
-        for i in range(num_qubits):
-            if i == target_qubit:
-                ops.append(gate)
-            else:
-                ops.append(np.eye(2, dtype=complex))
-        
-        # Kronecker product in reverse order for little-endian qubit indexing
-        full_u = ops[-1]
-        for op in reversed(ops[:-1]):
-            full_u = np.kron(full_u, op)
-        
-        return full_u @ state
+def _operation_summary(name: str, label: str, qubits: List[int], clbits: List[int], parameters: List[str]) -> str:
+    if name == "cx" and len(qubits) == 2:
+        return f"CNOT with control qubit {qubits[0]} and target qubit {qubits[1]}."
+    if name == "measure" and qubits and clbits:
+        return f"Measure qubit {qubits[0]} into classical bit {clbits[0]}."
+    if name == "p" and parameters and qubits:
+        return f"Phase gate P({parameters[0]}) on qubit {qubits[0]}."
+    if name == "h" and qubits:
+        return f"Hadamard on qubit {', '.join(str(q) for q in qubits)}."
+    if qubits and parameters:
+        return f"{label}({', '.join(parameters)}) on qubit {', '.join(str(q) for q in qubits)}."
+    if qubits:
+        return f"{label} on qubit {', '.join(str(q) for q in qubits)}."
+    return f"{label}."
 
-    @staticmethod
-    def _apply_cnot(state: np.ndarray, control: int, target: int, num_qubits: int) -> np.ndarray:
-        dim = 2 ** num_qubits
-        new_state = np.zeros_like(state)
-        for i in range(dim):
-            # Check control bit
-            c_bit = (i >> control) & 1
-            if c_bit == 1:
-                # Flip target bit
-                j = i ^ (1 << target)
-                new_state[j] = state[i]
-            else:
-                new_state[i] = state[i]
-        return new_state
+
+def describe_circuit(qc: QuantumCircuit) -> Tuple[str, List[CircuitOperation]]:
+    operations: List[CircuitOperation] = []
+    for instruction in qc.data:
+        operation = instruction.operation
+        if operation.name == "barrier":
+            continue
+        qubits = _qubit_indexes(qc, instruction.qubits)
+        clbits = _clbit_indexes(qc, instruction.clbits)
+        parameters = [_format_parameter(param) for param in operation.params]
+        label = GATE_LABELS.get(operation.name, operation.name)
+        summary = _operation_summary(operation.name, label, qubits, clbits, parameters)
+        operations.append(
+            CircuitOperation(
+                name=operation.name,
+                label=label,
+                qubits=qubits,
+                clbits=clbits,
+                parameters=parameters,
+                summary=summary,
+            )
+        )
+
+    header = (
+        f"Circuit with {qc.num_qubits} qubit(s) and {qc.num_clbits} classical bit(s)."
+    )
+    if operations:
+        description = header + " " + " ".join(op.summary for op in operations)
+    else:
+        description = header + " No gates have been added yet."
+    return description, operations
+
+
+def build_circuit(code_str: str) -> QuantumCircuit:
+    namespace: Dict[str, Any] = {"__builtins__": _SAFE_BUILTINS}
+    try:
+        exec(code_str, namespace, namespace)
+    except ImportError as exc:
+        raise CircuitBuildError(str(exc)) from exc
+    except Exception as exc:
+        raise CircuitBuildError(
+            "The local simulator could not build this circuit. "
+            f"{exc.__class__.__name__}: {exc}"
+        ) from exc
+
+    qc = namespace.get("qc")
+    if not isinstance(qc, QuantumCircuit):
+        raise CircuitBuildError(
+            "This code did not create a variable named qc that is a Qiskit QuantumCircuit. "
+            "Assign the circuit to qc, then try again."
+        )
+    return qc
+
+
+def describe_circuit_code(code_str: str) -> Tuple[str, List[CircuitOperation]]:
+    return describe_circuit(build_circuit(code_str))
+
+
+def _failed(message: str) -> ExecutionResult:
+    return ExecutionResult(
+        status=ExecutionStatus.FAILED,
+        error_message=message,
+        raw_result=None,
+        timestamps={"failed_at": datetime.now(timezone.utc).isoformat()},
+    )
 
 
 class ExecutionService:
-    """Manages circuit execution on simulators and quantum hardware."""
+    """Runs validated circuits on the local Qiskit Aer simulator."""
 
     @staticmethod
-    def execute(
-        code_str: str,
-        config: ExecutionConfig,
-        hardware_confirmed: bool = False,
-        confirmation_token: str = None
-    ) -> ExecutionResult:
-        # 1. Static validation check first
+    def execute(code_str: str, config: ExecutionConfig) -> ExecutionResult:
         report: ValidationReport = validate_code(code_str)
         if not report.is_valid:
-            return ExecutionResult(
-                status=ExecutionStatus.FAILED,
-                error_message="Validation Failed: " + "; ".join(report.errors),
-                timestamps={"failed_at": datetime.now(timezone.utc).isoformat()}
+            details = "; ".join(report.errors) if report.errors else "The circuit did not pass the safety checks."
+            return _failed(f"This circuit did not pass checks. {details}")
+
+        if config.backend_id != SIMULATOR_ID:
+            return _failed(
+                "Hardware is not available in this version. Runs stay on the local simulator."
             )
 
-        # 2. Hardware confirmation safety boundary check
-        if config.backend_id != "aer_simulator":
-            if not hardware_confirmed or not confirmation_token:
-                return ExecutionResult(
-                    status=ExecutionStatus.FAILED,
-                    error_message=(
-                        "Hardware Safety Block: Execution on physical quantum hardware requires explicit "
-                        "multi-step user confirmation and a valid confirmation token."
-                    ),
-                    timestamps={"blocked_at": datetime.now(timezone.utc).isoformat()}
-                )
+        try:
+            qc = build_circuit(code_str)
+        except CircuitBuildError as exc:
+            return _failed(str(exc))
 
-        # 3. Execute circuit
+        measured = any(instruction.operation.name == "measure" for instruction in qc.data)
+        if qc.num_clbits == 0 or not measured:
+            return _failed(
+                "Add a measurement so the simulator can count results. This run did not invent counts."
+            )
+
+        description, _operations = describe_circuit(qc)
         start_time = time.perf_counter()
-        raw_result, metadata = QuantumSimulationEngine._simulate_with_matrix_engine(
-            code_str=code_str,
-            shots=config.shots
-        )
+        try:
+            job = AerSimulator().run(qc, shots=config.shots)
+            counts = job.result().get_counts()
+        except Exception as exc:
+            return _failed(
+                "The local simulator could not run this circuit. "
+                f"{exc.__class__.__name__}: {exc}"
+            )
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
 
+        raw_result = {str(bitstring).replace(" ", ""): int(count) for bitstring, count in counts.items()}
+        now = datetime.now(timezone.utc).isoformat()
         return ExecutionResult(
             raw_result=raw_result,
-            backend_metadata=metadata,
+            backend_metadata={
+                "simulator": SIMULATOR_ID,
+                "qubits": qc.num_qubits,
+                "shots": config.shots,
+                "qiskit_version": package_version("qiskit"),
+                "qiskit_aer_version": package_version("qiskit-aer"),
+                "circuit_description": description,
+            },
             status=ExecutionStatus.COMPLETE,
             execution_time_ms=round(elapsed_ms, 2),
-            timestamps={
-                "submitted_at": datetime.now(timezone.utc).isoformat(),
-                "completed_at": datetime.now(timezone.utc).isoformat()
-            }
+            timestamps={"submitted_at": now, "completed_at": now},
         )

@@ -39,7 +39,7 @@ TEMPLATES_CATALOG: Dict[str, Template] = {
         suggestion_chips=[
             "Try changing CNOT control target",
             "Swap initial state with X gate",
-            "Measure on noisy hardware"
+            "Read the beginner explanation after you run"
         ],
         qiskit_code=(
             "from qiskit import QuantumCircuit\n\n"

@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 from datetime import datetime, timezone
-from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, Header, HTTPException, Request, Response, status, Query
+from typing import List, Optional
+from fastapi import APIRouter, HTTPException, Response, status, Query
 from fastapi.responses import JSONResponse
 
 from app.models.schemas import (
@@ -13,18 +13,64 @@ from app.models.schemas import (
     ExecuteExperimentRequest,
     UpdateSharingRequest,
     ExecutionStatus,
-    ProblemDetails
+    Provenance,
 )
 from app.services.templates import list_templates, get_template
-from app.services.generation import get_model_adapter, SafetyPolicyException
+from app.services.generation import (
+    AdapterUnavailableError,
+    SafetyPolicyException,
+    UnrecognizedPromptError,
+    get_model_adapter,
+)
 from app.services.validation import validate_code
-from app.services.execution import ExecutionService
+from app.services.execution import CircuitBuildError, ExecutionService, describe_circuit_code, package_version
 from app.services.explanation import ExplanationService
 from app.services.store import ExperimentStore
 from app.services.export import ExportService
 
 router = APIRouter(prefix="/v1")
 store = ExperimentStore()
+SIMULATOR_ID = "aer_simulator"
+
+
+def installed_provenance() -> Provenance:
+    return Provenance(
+        qiskit_version=package_version("qiskit"),
+        qiskit_aer_version=package_version("qiskit-aer"),
+        adapter_used="offline_generator",
+        hardware_confirmed=False,
+    )
+
+
+def remember_code_version(record: ExperimentRecord, code: str, author: str) -> None:
+    latest = record.code_version_history[-1]["code"] if record.code_version_history else None
+    if latest == code:
+        return
+    record.code_version_history.append({
+        "version": len(record.code_version_history) + 1,
+        "code": code,
+        "author": author,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    })
+
+
+def apply_circuit_view(record: ExperimentRecord, code: str) -> None:
+    report = record.validation_report
+    if report is not None and not report.is_valid:
+        record.circuit_operations = []
+        record.circuit_source_code = code
+        record.circuit_description = "This code did not build a circuit. " + "; ".join(report.errors)
+        return
+    try:
+        description, operations = describe_circuit_code(code)
+    except CircuitBuildError as exc:
+        record.circuit_operations = []
+        record.circuit_source_code = code
+        record.circuit_description = str(exc)
+        return
+    record.circuit_description = description
+    record.circuit_operations = operations
+    record.circuit_source_code = code
 
 
 # RFC 9457 Problem Details Exception Helper
@@ -74,18 +120,29 @@ def create_experiment(req: CreateExperimentRequest):
             )
         prompt = req.prompt_text or t.prompt_text
         code = t.qiskit_code
-        desc = t.circuit_description
         expl = t.explanation_by_level
     elif req.prompt_text:
         prompt = req.prompt_text
         try:
-            code, desc, expl = adapter.generate_code(prompt)
+            code, _desc, expl = adapter.generate_code(prompt)
         except SafetyPolicyException as e:
             raise make_problem_exception(
                 status_code=400,
                 title="Safety Policy Rejection",
                 detail=str(e),
                 problem_type="https://quantumui.org/errors/safety-policy-violation"
+            )
+        except UnrecognizedPromptError as e:
+            raise make_problem_exception(
+                status_code=400,
+                title="Unrecognized Experiment",
+                detail=str(e),
+            )
+        except AdapterUnavailableError as e:
+            raise make_problem_exception(
+                status_code=400,
+                title="Model Adapter Unavailable",
+                detail=str(e),
             )
     else:
         raise make_problem_exception(
@@ -101,9 +158,9 @@ def create_experiment(req: CreateExperimentRequest):
         prompt_text=prompt,
         template_id=req.template_id,
         generated_code=code,
-        circuit_description=desc,
         validation_report=val_report,
         explanation_by_level=expl,
+        provenance=installed_provenance(),
         code_version_history=[{
             "version": 1,
             "code": code,
@@ -111,6 +168,7 @@ def create_experiment(req: CreateExperimentRequest):
             "timestamp": datetime.now(timezone.utc).isoformat()
         }]
     )
+    apply_circuit_view(record, code)
     store.save(record)
     return record
 
@@ -140,27 +198,27 @@ def regenerate_code(experiment_id: UUID, req: Optional[GenerateRequest] = None):
 
     prompt = (req and req.prompt_text) or record.prompt_text
     adapter_name = (req and req.model_adapter) or "offline_generator"
-    adapter = get_model_adapter(adapter_name)
-
     try:
-        code, desc, expl = adapter.generate_code(prompt)
+        adapter = get_model_adapter(adapter_name)
+        code, _desc, expl = adapter.generate_code(prompt)
     except SafetyPolicyException as e:
         raise make_problem_exception(400, "Safety Policy Rejection", str(e))
+    except UnrecognizedPromptError as e:
+        raise make_problem_exception(400, "Unrecognized Experiment", str(e))
+    except AdapterUnavailableError as e:
+        raise make_problem_exception(400, "Model Adapter Unavailable", str(e))
 
     val_report = validate_code(code)
 
+    record.prompt_text = prompt
     record.generated_code = code
     record.user_edited_code = None
-    record.circuit_description = desc
     record.validation_report = val_report
     record.explanation_by_level = expl
+    record.provenance = installed_provenance()
     record.updated_at = datetime.now(timezone.utc)
-    record.code_version_history.append({
-        "version": len(record.code_version_history) + 1,
-        "code": code,
-        "author": "ai",
-        "timestamp": datetime.now(timezone.utc).isoformat()
-    })
+    remember_code_version(record, code, "ai")
+    apply_circuit_view(record, code)
 
     store.save(record)
     return record
@@ -176,12 +234,8 @@ def validate_user_code(experiment_id: UUID, req: ValidateCodeRequest):
     record.user_edited_code = req.code
     record.validation_report = report
     record.updated_at = datetime.now(timezone.utc)
-    record.code_version_history.append({
-        "version": len(record.code_version_history) + 1,
-        "code": req.code,
-        "author": "user",
-        "timestamp": datetime.now(timezone.utc).isoformat()
-    })
+    remember_code_version(record, req.code, "user")
+    apply_circuit_view(record, req.code)
 
     store.save(record)
     return record
@@ -191,7 +245,6 @@ def validate_user_code(experiment_id: UUID, req: ValidateCodeRequest):
 def execute_experiment(
     experiment_id: UUID,
     req: Optional[ExecuteExperimentRequest] = None,
-    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key")
 ):
     record = store.get(experiment_id)
     if not record:
@@ -200,40 +253,41 @@ def execute_experiment(
     if req and req.execution_config:
         record.execution_config = req.execution_config
 
-    code_to_run = record.user_edited_code or record.generated_code
-    is_hardware = record.execution_config.backend_id != "aer_simulator"
+    if req and req.code is not None:
+        code_to_run = req.code
+    else:
+        code_to_run = record.user_edited_code or record.generated_code
 
-    # Hardware validation
-    if is_hardware:
-        if not req or not req.hardware_confirmation_token:
-            raise make_problem_exception(
-                status_code=400,
-                title="Hardware Confirmation Required",
-                detail="Physical quantum hardware execution requires explicit user confirmation and token."
-            )
-        if not idempotency_key:
-            raise make_problem_exception(
-                status_code=400,
-                title="Missing Idempotency-Key",
-                detail="Hardware execution requests require an 'Idempotency-Key' header to prevent accidental duplicate submissions."
-            )
+    if record.execution_config.backend_id != SIMULATOR_ID:
+        raise make_problem_exception(
+            status_code=400,
+            title="Hardware Not Available",
+            detail="Hardware is not available in this version. Runs stay on the local simulator.",
+        )
+
+    author = "user" if code_to_run != record.generated_code else "ai"
+    remember_code_version(record, code_to_run, author)
+    if code_to_run != record.generated_code:
+        record.user_edited_code = code_to_run
+
+    report = validate_code(code_to_run)
+    record.validation_report = report
 
     result = ExecutionService.execute(
         code_str=code_to_run,
         config=record.execution_config,
-        hardware_confirmed=is_hardware,
-        confirmation_token=req.hardware_confirmation_token if req else None
     )
 
     record.execution_result = result
     record.updated_at = datetime.now(timezone.utc)
+    apply_circuit_view(record, code_to_run)
 
     if result.status == ExecutionStatus.COMPLETE:
         record.explanation_by_level = ExplanationService.generate_explanation(
             prompt=record.prompt_text,
             circuit_code=code_to_run,
             result=result,
-            backend_id=record.execution_config.backend_id
+            backend_id=record.execution_config.backend_id,
         )
 
     store.save(record)
@@ -246,26 +300,20 @@ def update_sharing_consent(experiment_id: UUID, req: UpdateSharingRequest):
     if not record:
         raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
 
-    now_iso = datetime.now(timezone.utc).isoformat()
-    if req.repository is not None:
-        record.sharing_state.repository = req.repository
-        if req.repository:
-            record.sharing_state.consent_timestamps["repository"] = now_iso
-    if req.dataset is not None:
-        record.sharing_state.dataset = req.dataset
-        if req.dataset:
-            record.sharing_state.consent_timestamps["dataset"] = now_iso
-    if req.social is not None:
-        record.sharing_state.social = req.social
-        if req.social:
-            record.sharing_state.consent_timestamps["social"] = now_iso
-    if req.research_package is not None:
-        record.sharing_state.research_package = req.research_package
-        if req.research_package:
-            record.sharing_state.consent_timestamps["research_package"] = now_iso
+    publication_requested = any(
+        flag is True
+        for flag in (req.repository, req.dataset, req.social, req.research_package)
+    )
+    if publication_requested:
+        raise make_problem_exception(
+            status_code=400,
+            title="Publishing Not Available",
+            detail=(
+                "Publishing to a repository, dataset, social post, or research package is not available "
+                "in this version. Experiments stay on this machine. Download a notebook if you want a copy."
+            ),
+        )
 
-    record.updated_at = datetime.now(timezone.utc)
-    store.save(record)
     return record
 
 
@@ -288,35 +336,25 @@ def export_colab_link(experiment_id: UUID):
     if not record:
         raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
 
-    colab_url = ExportService.get_google_colab_url(record)
-    return {"experiment_id": str(experiment_id), "colab_url": colab_url}
+    raise make_problem_exception(
+        status_code=400,
+        title="Colab Launch Not Available",
+        detail=(
+            "This version does not open the experiment in Google Colab. "
+            "Download the notebook and upload that file to Colab."
+        ),
+    )
 
 
 @router.get("/providers")
 def list_providers():
     return [
         {
-            "id": "aer_simulator",
+            "id": SIMULATOR_ID,
             "name": "Qiskit Aer Simulator (Local)",
             "type": "simulator",
             "status": "online",
-            "description": "Instant, noise-free local quantum simulator. Default execution target.",
-            "requires_confirmation": False
-        },
-        {
-            "id": "ibm_sherbrooke",
-            "name": "IBM Sherbrooke (Eagle r3 - 127 Qubits)",
-            "type": "hardware",
-            "status": "available",
-            "description": "Physical superconducting quantum processor. Real environmental noise.",
-            "requires_confirmation": True
-        },
-        {
-            "id": "ibm_brisbane",
-            "name": "IBM Brisbane (Eagle r3 - 127 Qubits)",
-            "type": "hardware",
-            "status": "available",
-            "description": "Physical superconducting quantum processor. Cloud queue applies.",
-            "requires_confirmation": True
+            "description": "Local Qiskit Aer simulator. This version does not submit jobs to quantum hardware.",
+            "requires_confirmation": False,
         }
     ]

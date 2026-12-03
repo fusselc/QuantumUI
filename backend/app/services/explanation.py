@@ -12,9 +12,10 @@ class ExplanationService:
         total_shots = sum(result.raw_result.values()) if result.raw_result else 1024
         outcomes_str = ", ".join(f"|{k}>: {v} shots ({(v/total_shots)*100:.1f}%)" for k, v in (result.raw_result or {}).items())
         
-        is_sim = "simulator" in backend_id.lower() or "aer" in backend_id.lower()
-        backend_context = "ran on an idealized local simulator" if is_sim else f"ran on physical quantum hardware ({backend_id})"
-        uncertainty_note = "As an idealized simulation, there are zero environmental decoherence errors." if is_sim else "Results incorporate physical thermal relaxation (T1) and dephasing (T2) noise."
+        backend_context = "ran on the local Qiskit Aer simulator"
+        uncertainty_note = (
+            "This is an idealized local simulation, so the counts do not include hardware noise."
+        )
 
         beginner = (
             f"Your experiment '{prompt}' was executed ({backend_context}) with {total_shots} total trials. "

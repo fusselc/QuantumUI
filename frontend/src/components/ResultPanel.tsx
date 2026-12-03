@@ -13,6 +13,14 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 }) => {
   const [level, setLevel] = useState<'beginner' | 'intermediate' | 'technical'>('beginner');
 
+  if (result?.status === 'Failed' && result.error_message) {
+    return (
+      <div className="glass-panel p-4 text-xs text-rose-200" role="alert">
+        {result.error_message}
+      </div>
+    );
+  }
+
   if (!result || !result.raw_result) {
     return (
       <div className="glass-panel p-6 text-center text-slate-500 text-xs italic">

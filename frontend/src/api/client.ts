@@ -89,19 +89,14 @@ export const api = {
   async executeExperiment(
     id: string,
     config: ExecutionConfig,
-    hardwareToken?: string
+    code: string
   ): Promise<ExperimentRecord> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'Idempotency-Key': `exp-exec-${id}-${Date.now()}`
-    };
-
     const res = await fetch(`${API_BASE}/experiments/${id}/execute`, {
       method: 'POST',
-      headers,
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         execution_config: config,
-        hardware_confirmation_token: hardwareToken
+        code
       })
     });
     return handleResponse<ExperimentRecord>(res);
