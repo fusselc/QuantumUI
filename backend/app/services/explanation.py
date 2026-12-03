@@ -1,4 +1,3 @@
-from typing import Dict, Optional
 from app.models.schemas import ExplanationByLevel, ExecutionResult
 
 class ExplanationService:

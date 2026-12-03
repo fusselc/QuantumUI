@@ -1,4 +1,4 @@
-from typing import Dict, List
+from typing import Dict, List, Optional
 from app.models.schemas import Template, ExplanationByLevel, DifficultyLevel
 
 TEMPLATES_CATALOG: Dict[str, Template] = {
@@ -138,7 +138,7 @@ TEMPLATES_CATALOG: Dict[str, Template] = {
     )
 }
 
-def get_template(template_id: str) -> Template:
+def get_template(template_id: str) -> Optional[Template]:
     return TEMPLATES_CATALOG.get(template_id)
 
 def list_templates() -> List[Template]:
