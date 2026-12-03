@@ -11,7 +11,7 @@
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/your-org/QuantumUI.git
+git clone https://github.com/fusselc/QuantumUI.git
 cd QuantumUI
 ```
 
@@ -39,11 +39,12 @@ Navigate to `http://localhost:5173`.
 
 ## Running Tests
 ```bash
-# Run backend test suite
+# Run backend test suite (from repository root)
 pytest
 
-# Run frontend build & test
+# Verify frontend TypeScript compilation and production build
 cd frontend
 npm run build
-npm run test
 ```
+
+*(Frontend unit/accessibility tests via `npm test` and ESLint via `npm run lint` are tracked in `STATUS.md` as part of Phase 1.5 CI hardening.)*

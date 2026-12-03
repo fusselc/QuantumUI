@@ -1,0 +1,12 @@
+---
+description: Core QuantumUI rules, safety boundaries, and live project status
+alwaysApply: true
+---
+
+Before editing any file in this repository:
+
+1. Read `AGENTS.md` for permanent safety, privacy, provenance, and accessibility rules.
+2. Read `STATUS.md` for the current release phase, out-of-scope boundaries, repository map, and active task queue.
+3. Consult only the specific `/docs/*.md` reference specs relevant to the subsystem you are modifying (for example `docs/09_BACKEND.md`, `docs/14_TESTING.md`, `docs/20_SECURITY.md`, or `docs/21_FRONTEND.md`).
+4. Work on a short-lived `feature/`, `fix/`, `chore/`, or `docs/` branch—never commit directly to `main`.
+5. Run the verification commands listed in `STATUS.md` before finishing, and update `STATUS.md` in the same PR if repo structure or phase status changes.
