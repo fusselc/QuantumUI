@@ -1,26 +1,24 @@
 # 18_CHANGELOG.md
 
-All notable changes to QuantumUI are documented in this file. The format is based on Keep a Changelog, and this project adheres to Semantic Versioning. [web:141][web:142]
+All notable changes to QuantumUI are documented in this file. The format is based on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
 ### Added
-- Initial `/docs` documentation set: project overview, vision, goals, product requirements, design, roadmap, architecture, AI generation design, backend, pipeline, UX spec, GUI spec, plugins, API, testing, coding standards, decisions log, contributing guide, community guidelines, data license, and code of conduct.
+- `STATUS.md` live project snapshot and `.cursor/rules/quantumui.mdc` rule pointer for AI coding agents.
 
 ### Changed
-- Nothing yet.
+- Cleaned repository documentation placeholders and cross-references across `INSTALL.md`, `AGENTS.md`, `RELEASE_PROCESS.md`, and `/docs`.
 
-### Deprecated
-- Nothing yet.
+## [0.1.0] - 2026-10-23
 
-### Removed
-- Nothing yet.
-
-### Fixed
-- Nothing yet.
-
-### Security
-- Nothing yet.
+### Added
+- Phase 1 Private Simulator Lab MVP (`backend/`, `frontend/`, `tests/`, `docker-compose.yml`).
+- Offline natural-language template matching for 5 foundational experiments (superposition, Bell entanglement, phase shift, interference, and phase flip), failing closed in plain English on unmatched prompts.
+- AST static validation, import restrictions, and educational safety screening blocking cryptographic-attack requests.
+- Local Qiskit Aer simulator execution with transpilation telemetry and 3-level explanations (beginner, intermediate, technical).
+- Private file-backed experiment store with version history and runnable `.ipynb` Jupyter notebook export.
+- Initial `/docs` documentation set (`00_PROJECT.md` through `21_FRONTEND.md`) and governance files (`AGENTS.md`, `COMMUNITY.md`, `DATA_LICENSE.md`, `CODE_OF_CONDUCT.md`).
 
 ## Versioning Policy
 
