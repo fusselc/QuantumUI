@@ -39,12 +39,14 @@ Navigate to `http://localhost:5173`.
 
 ## Running Tests
 ```bash
-# Run backend test suite (from repository root)
+# Run backend lint, type check, and test suite (from repository root)
+ruff check backend tests
+mypy backend
 pytest
 
-# Verify frontend TypeScript compilation and production build
+# Run frontend lint, unit/accessibility tests, and production build
 cd frontend
+npm run lint
+npm test
 npm run build
 ```
-
-*(Frontend unit/accessibility tests via `npm test` and ESLint via `npm run lint` are tracked in `STATUS.md` as part of Phase 1.5 CI hardening.)*

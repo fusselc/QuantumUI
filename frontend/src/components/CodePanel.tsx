@@ -66,6 +66,7 @@ export const CodePanel: React.FC<CodePanelProps> = ({
 
       <div className="relative rounded-lg overflow-hidden border border-slate-800 bg-slate-950 font-mono text-xs">
         <textarea
+          aria-label="Generated Qiskit Code"
           value={code}
           onChange={(e) => onCodeChange(e.target.value)}
           rows={7}
