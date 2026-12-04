@@ -44,6 +44,7 @@ export interface ExecutionConfig {
   primitive_type: 'Sampler' | 'Estimator';
   backend_id: string;
   shots: number;
+  seed_simulator?: number | null;
   mode: string;
   transpiler_settings: {
     optimization_level: number;
@@ -52,13 +53,36 @@ export interface ExecutionConfig {
   };
 }
 
+export interface NoiseMetadata {
+  enabled: boolean;
+  noise_instructions: string[];
+  noise_qubits: number[];
+  basis_gates: string[];
+  summary: string;
+}
+
 export interface ExecutionResult {
   raw_result?: Record<string, number>;
   backend_metadata: Record<string, unknown>;
+  noise_metadata?: NoiseMetadata;
   status: ExecutionStatus;
   error_message?: string;
   execution_time_ms?: number;
   timestamps: Record<string, string>;
+}
+
+export interface ExecutionRunRecord {
+  run_id: string;
+  run_number: number;
+  code_version: number;
+  author: 'ai' | 'user';
+  shots: number;
+  seed_simulator?: number | null;
+  raw_result: Record<string, number>;
+  noise_metadata: NoiseMetadata;
+  backend_metadata: Record<string, unknown>;
+  execution_time_ms?: number;
+  completed_at: string;
 }
 
 export interface SharingState {
@@ -108,6 +132,7 @@ export interface ExperimentRecord {
   validation_report?: ValidationReport;
   execution_config: ExecutionConfig;
   execution_result: ExecutionResult;
+  execution_history?: ExecutionRunRecord[];
   explanation_by_level?: ExplanationByLevel;
   sharing_state: SharingState;
   provenance: Provenance;

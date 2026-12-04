@@ -1,6 +1,6 @@
 from uuid import UUID, uuid4
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from fastapi import APIRouter, HTTPException, Response, status, Query
 from fastapi.responses import JSONResponse
 
@@ -12,6 +12,7 @@ from app.models.schemas import (
     ValidateCodeRequest,
     ExecuteExperimentRequest,
     UpdateSharingRequest,
+    ExecutionRunRecord,
     ExecutionStatus,
     Provenance,
 )
@@ -52,6 +53,13 @@ def remember_code_version(record: ExperimentRecord, code: str, author: str) -> N
         "author": author,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     })
+
+
+def _resolve_code_version(record: ExperimentRecord, code: str, fallback_author: str) -> Tuple[int, str]:
+    for entry in reversed(record.code_version_history):
+        if entry.get("code") == code:
+            return int(entry.get("version", 1)), str(entry.get("author", fallback_author))
+    return max(len(record.code_version_history), 1), fallback_author
 
 
 def apply_circuit_view(record: ExperimentRecord, code: str) -> None:
@@ -283,6 +291,24 @@ def execute_experiment(
     apply_circuit_view(record, code_to_run)
 
     if result.status == ExecutionStatus.COMPLETE:
+        if result.raw_result is not None:
+            code_version, version_author = _resolve_code_version(record, code_to_run, author)
+            completed_at = result.timestamps.get("completed_at") or datetime.now(timezone.utc).isoformat()
+            record.execution_history.append(
+                ExecutionRunRecord(
+                    run_id=str(uuid4()),
+                    run_number=len(record.execution_history) + 1,
+                    code_version=code_version,
+                    author=version_author,
+                    shots=record.execution_config.shots,
+                    seed_simulator=record.execution_config.seed_simulator,
+                    raw_result=dict(result.raw_result),
+                    noise_metadata=result.noise_metadata,
+                    backend_metadata=dict(result.backend_metadata),
+                    execution_time_ms=result.execution_time_ms,
+                    completed_at=completed_at,
+                )
+            )
         record.explanation_by_level = ExplanationService.generate_explanation(
             prompt=record.prompt_text,
             circuit_code=code_to_run,

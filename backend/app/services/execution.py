@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any, Dict, List, Optional, Tuple
 
-from qiskit import QuantumCircuit
+from qiskit import QuantumCircuit, transpile
 from qiskit_aer import AerSimulator
 from qiskit_aer.noise import NoiseModel
 
@@ -268,6 +268,10 @@ class ExecutionService:
 
         noise_meta = _build_noise_metadata(noise_model)
         description, _operations = describe_circuit(qc)
+        circuit_depth = qc.depth()
+        opt_level = 0 if noise_meta.enabled else config.transpiler_settings.optimization_level
+        transpiled_depth = transpile(qc, AerSimulator(), optimization_level=opt_level).depth()
+
         sim_kwargs: Dict[str, Any] = {}
         if noise_meta.enabled and noise_model is not None:
             sim_kwargs["noise_model"] = noise_model
@@ -297,6 +301,8 @@ class ExecutionService:
                 "seed_simulator": config.seed_simulator,
                 "qubits": qc.num_qubits,
                 "shots": config.shots,
+                "circuit_depth": circuit_depth,
+                "transpiled_depth": transpiled_depth,
                 "qiskit_version": package_version("qiskit"),
                 "qiskit_aer_version": package_version("qiskit-aer"),
                 "circuit_description": description,

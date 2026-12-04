@@ -121,6 +121,59 @@ class TestAPI(unittest.TestCase):
         self.assertIn("NoiseModel", data["explanation_by_level"]["intermediate"])
         self.assertIn("Kraus", data["explanation_by_level"]["technical"])
 
+    def test_execution_history_tracks_runs_for_comparison(self):
+        resp = self.client.post("/v1/experiments", json={"template_id": "noisy-bell-depolarizing"})
+        self.assertEqual(resp.status_code, 201)
+        exp_id = resp.json()["experiment_id"]
+
+        run1 = self.client.post(
+            f"/v1/experiments/{exp_id}/execute",
+            json={
+                "execution_config": {
+                    "backend_id": "aer_simulator",
+                    "shots": 500,
+                    "seed_simulator": 42,
+                }
+            },
+        )
+        self.assertEqual(run1.status_code, 200)
+        self.assertEqual(len(run1.json()["execution_history"]), 1)
+
+        ideal_bell = (
+            "from qiskit import QuantumCircuit\n"
+            "qc = QuantumCircuit(2, 2)\n"
+            "qc.h(0)\n"
+            "qc.cx(0, 1)\n"
+            "qc.measure([0, 1], [0, 1])\n"
+        )
+        run2 = self.client.post(
+            f"/v1/experiments/{exp_id}/execute",
+            json={
+                "execution_config": {
+                    "backend_id": "aer_simulator",
+                    "shots": 500,
+                    "seed_simulator": 42,
+                },
+                "code": ideal_bell,
+            },
+        )
+        self.assertEqual(run2.status_code, 200)
+        history = run2.json()["execution_history"]
+        self.assertEqual(len(history), 2)
+
+        self.assertEqual(history[0]["run_number"], 1)
+        self.assertEqual(history[0]["author"], "ai")
+        self.assertTrue(history[0]["noise_metadata"]["enabled"])
+        self.assertGreater(history[0]["raw_result"].get("01", 0) + history[0]["raw_result"].get("10", 0), 0)
+        self.assertGreaterEqual(history[0]["backend_metadata"]["transpiled_depth"], 1)
+
+        self.assertEqual(history[1]["run_number"], 2)
+        self.assertEqual(history[1]["author"], "user")
+        self.assertFalse(history[1]["noise_metadata"]["enabled"])
+        self.assertEqual(history[1]["raw_result"].get("01", 0), 0)
+        self.assertEqual(history[1]["raw_result"].get("10", 0), 0)
+        self.assertGreaterEqual(history[1]["backend_metadata"]["transpiled_depth"], 1)
+
     def test_execute_uses_editor_code(self):
         resp = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})
         exp_id = resp.json()["experiment_id"]
