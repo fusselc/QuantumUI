@@ -33,5 +33,29 @@ class TestGeneration(unittest.TestCase):
         self.assertIn("could not match", str(caught.exception).lower())
         self.assertIn("Quantum Coin Flipper", str(caught.exception))
 
+    def test_offline_generator_noise_templates(self):
+        gen = OfflineGenerator()
+
+        bell_code, _, bell_expl = gen.generate_code("Simulate a noisy Bell state with depolarizing gate error")
+        self.assertIn("depolarizing_error", bell_code)
+        self.assertIn("qc.cx(0, 1)", bell_code)
+        self.assertIn("01", bell_expl.beginner)
+
+        readout_code, _, readout_expl = gen.generate_code("Show readout error on a superposition circuit")
+        self.assertIn("ReadoutError", readout_code)
+        self.assertIn("qc.h(0)", readout_code)
+        self.assertIn("bias", readout_expl.beginner.lower())
+
+        damping_code, _, damping_expl = gen.generate_code("Demonstrate amplitude damping and phase damping decoherence")
+        self.assertIn("amplitude_damping_error", damping_code)
+        self.assertIn("phase_damping_error", damping_code)
+        self.assertIn("qc.id(0)", damping_code)
+        self.assertIn("cancel", damping_expl.beginner.lower())
+
+    def test_offline_generator_blocks_crypto_attack_even_with_noise_keywords(self):
+        gen = OfflineGenerator()
+        with self.assertRaises(SafetyPolicyException):
+            gen.generate_code("Run Shor's algorithm crack on RSA-2048 with depolarizing error")
+
 if __name__ == "__main__":
     unittest.main()

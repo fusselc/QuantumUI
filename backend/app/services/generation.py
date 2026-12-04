@@ -5,8 +5,11 @@ from app.models.schemas import ExplanationByLevel
 from app.services.execution import CircuitBuildError, describe_circuit_code
 from app.services.templates import TEMPLATES_CATALOG, list_templates
 
-# More specific intents come first so a Bell-state prompt is not treated as a coin flip.
+# More specific intents come first so noisy prompts are not swallowed by ideal templates.
 INTENT_RULES = [
+    ("noisy-bell-depolarizing", ("noisy bell", "depolarizing", "noisy entangle", "gate noise", "gate error")),
+    ("readout-error-superposition", ("readout error", "measurement error", "measurement bias", "readout noise", "noisy coin", "noisy superposition")),
+    ("decoherence-damping", ("amplitude damping", "phase damping", "decoherence", "t1", "t2", "thermal relaxation", "damping")),
     ("phase-flip", ("|->", "minus superposition", "phase flip")),
     ("phase-shift", ("phase shift", "p gate", "phase gate")),
     ("quantum-interference", ("interference", "two hadamard", "two consecutive hadamard", "consecutive hadamard")),
@@ -112,7 +115,13 @@ class OfflineGenerator(ModelAdapter):
     def explain_result(self, raw_result: Dict[str, int], circuit_code: str) -> ExplanationByLevel:
         total_shots = sum(raw_result.values()) if raw_result else 1024
         outcomes = ", ".join(f"'{k}': {v} shots ({(v/total_shots)*100:.1f}%)" for k, v in raw_result.items())
-        
+        if "NoiseModel" in circuit_code:
+            return ExplanationByLevel(
+                beginner=f"Your noisy local simulation completed with {total_shots} total runs. The outcomes were: {outcomes}. Simulated noise can introduce unexpected states or shift counts away from ideal textbook ratios.",
+                intermediate=f"Empirical noisy distribution across computational basis states: {outcomes}. Because a local Qiskit Aer NoiseModel is active, counts deviate from the ideal noiseless Born-rule distribution.",
+                technical=f"Noisy local Aer sampling over {total_shots} shots yielded state histogram {raw_result}. Observed frequencies reflect both finite-sample shot variance and configured quantum/readout noise channels."
+            )
+
         return ExplanationByLevel(
             beginner=f"Your experiment completed with {total_shots} total runs. The outcomes were: {outcomes}. This matches the quantum probability predicted by your circuit.",
             intermediate=f"Empirical probability distribution across computational basis states: {outcomes}. The outcome distribution reflects wave function collapse according to Born's rule.",

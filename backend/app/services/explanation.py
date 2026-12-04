@@ -10,7 +10,33 @@ class ExplanationService:
     ) -> ExplanationByLevel:
         total_shots = sum(result.raw_result.values()) if result.raw_result else 1024
         outcomes_str = ", ".join(f"|{k}>: {v} shots ({(v/total_shots)*100:.1f}%)" for k, v in (result.raw_result or {}).items())
-        
+
+        noise_meta = result.noise_metadata
+        if noise_meta and noise_meta.enabled:
+            noisy_ops = ", ".join(noise_meta.noise_instructions) if noise_meta.noise_instructions else "configured operations"
+            backend_context = "ran on the local Qiskit Aer simulator with a configured NoiseModel"
+            beginner = (
+                f"Your experiment '{prompt}' was executed ({backend_context}) with {total_shots} total trials. "
+                f"The observed outcomes were: {outcomes_str}. "
+                f"Because simulated noise was active on {noisy_ops}, these counts differ from ideal textbook expectations — "
+                "simulated gate errors, decoherence, or measurement flips can introduce extra bitstrings or skew the ratios while staying safely on your local simulator."
+            )
+            intermediate = (
+                f"Noisy local Aer simulation over {total_shots} shots yielded the distribution: {outcomes_str}. "
+                f"{noise_meta.summary} "
+                "Unlike an ideal noiseless run, active quantum or readout error channels perturb pure-state amplitudes and measurement probabilities, causing empirical counts to deviate from ideal Born-rule predictions."
+            )
+            technical = (
+                f"Noisy measurement sampling under {backend_id} (N={total_shots} shots; noisy instructions: {noisy_ops}) yielded empirical counts: {outcomes_str}. "
+                f"{noise_meta.summary} "
+                "Observed deviations from ideal unitary expectations arise from non-unitary Kraus channel evolution (rho -> sum_k E_k rho E_k^dagger) and/or POVM readout assignment matrices, in addition to finite-sample shot variance sigma ~ 1/sqrt(N)."
+            )
+            return ExplanationByLevel(
+                beginner=beginner,
+                intermediate=intermediate,
+                technical=technical,
+            )
+
         backend_context = "ran on the local Qiskit Aer simulator"
         uncertainty_note = (
             "This is an idealized local simulation, so the counts do not include hardware noise."

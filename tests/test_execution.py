@@ -57,5 +57,57 @@ qc.measure(0, 0)
         self.assertIn("not available", result.error_message.lower())
         self.assertIsNone(result.raw_result)
 
+    def test_ideal_run_reports_noise_disabled(self):
+        code = """from qiskit import QuantumCircuit
+qc = QuantumCircuit(1, 1)
+qc.h(0)
+qc.measure(0, 0)
+"""
+        result = ExecutionService.execute(code, ExecutionConfig(shots=512, seed_simulator=7))
+        self.assertEqual(result.status, ExecutionStatus.COMPLETE)
+        self.assertFalse(result.noise_metadata.enabled)
+        self.assertFalse(result.backend_metadata["noise_enabled"])
+        self.assertEqual(result.backend_metadata["simulation_mode"], "ideal")
+
+    def test_simulate_noisy_bell_seeded_deterministic(self):
+        code = """from qiskit import QuantumCircuit
+from qiskit_aer.noise import NoiseModel, depolarizing_error
+
+qc = QuantumCircuit(2, 2)
+qc.h(0)
+qc.cx(0, 1)
+qc.measure([0, 1], [0, 1])
+
+noise_model = NoiseModel()
+noise_model.add_all_qubit_quantum_error(depolarizing_error(0.02, 1), ['h'])
+noise_model.add_all_qubit_quantum_error(depolarizing_error(0.08, 2), ['cx'])
+"""
+        config = ExecutionConfig(shots=1000, seed_simulator=42)
+        first = ExecutionService.execute(code, config)
+        second = ExecutionService.execute(code, config)
+
+        self.assertEqual(first.status, ExecutionStatus.COMPLETE)
+        self.assertEqual(first.raw_result, second.raw_result)
+        self.assertEqual(sum(first.raw_result.values()), 1000)
+        self.assertGreater(first.raw_result.get("01", 0) + first.raw_result.get("10", 0), 0)
+        self.assertTrue(first.noise_metadata.enabled)
+        self.assertIn("cx", first.noise_metadata.noise_instructions)
+        self.assertIn("h", first.noise_metadata.noise_instructions)
+        self.assertTrue(first.backend_metadata["noise_enabled"])
+        self.assertEqual(first.backend_metadata["simulation_mode"], "noisy")
+        self.assertEqual(first.backend_metadata["seed_simulator"], 42)
+
+    def test_invalid_noise_model_variable_fails_safely(self):
+        code = """from qiskit import QuantumCircuit
+qc = QuantumCircuit(1, 1)
+qc.h(0)
+qc.measure(0, 0)
+noise_model = "not a NoiseModel"
+"""
+        result = ExecutionService.execute(code, ExecutionConfig(shots=100))
+        self.assertEqual(result.status, ExecutionStatus.FAILED)
+        self.assertIn("NoiseModel", result.error_message)
+        self.assertIsNone(result.raw_result)
+
 if __name__ == "__main__":
     unittest.main()

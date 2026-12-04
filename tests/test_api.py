@@ -24,9 +24,13 @@ class TestAPI(unittest.TestCase):
         resp = self.client.get("/v1/templates")
         self.assertEqual(resp.status_code, 200)
         templates = resp.json()
-        self.assertGreaterEqual(len(templates), 5)
-        self.assertTrue(any(t["template_id"] == "coin-flipper" for t in templates))
-        self.assertTrue(any(t["template_id"] == "quantum-link" for t in templates))
+        self.assertGreaterEqual(len(templates), 8)
+        template_ids = {t["template_id"] for t in templates}
+        self.assertIn("coin-flipper", template_ids)
+        self.assertIn("quantum-link", template_ids)
+        self.assertIn("noisy-bell-depolarizing", template_ids)
+        self.assertIn("readout-error-superposition", template_ids)
+        self.assertIn("decoherence-damping", template_ids)
 
     def test_create_experiment_from_template(self):
         resp = self.client.post("/v1/experiments", json={"template_id": "quantum-link"})
@@ -76,8 +80,46 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(data["execution_result"]["status"], "Complete")
         self.assertIn("0", data["execution_result"]["raw_result"])
         self.assertEqual(data["execution_result"]["backend_metadata"]["simulator"], "aer_simulator")
+        self.assertFalse(data["execution_result"]["noise_metadata"]["enabled"])
         self.assertIsNotNone(data["explanation_by_level"]["beginner"])
         self.assertIn("local Qiskit Aer", data["explanation_by_level"]["beginner"])
+
+    def test_create_and_execute_noisy_template_end_to_end(self):
+        resp = self.client.post(
+            "/v1/experiments",
+            json={"prompt_text": "Run a noisy Bell state with depolarizing gate error"},
+        )
+        self.assertEqual(resp.status_code, 201)
+        created = resp.json()
+        self.assertTrue(created["validation_report"]["is_valid"])
+        self.assertIn("NoiseModel", created["generated_code"])
+
+        exp_id = created["experiment_id"]
+        exec_resp = self.client.post(
+            f"/v1/experiments/{exp_id}/execute",
+            json={
+                "execution_config": {
+                    "backend_id": "aer_simulator",
+                    "shots": 1000,
+                    "seed_simulator": 42,
+                }
+            },
+        )
+        self.assertEqual(exec_resp.status_code, 200)
+        data = exec_resp.json()
+        exec_result = data["execution_result"]
+        self.assertEqual(exec_result["status"], "Complete")
+        self.assertTrue(exec_result["noise_metadata"]["enabled"])
+        self.assertTrue(exec_result["backend_metadata"]["noise_enabled"])
+        self.assertEqual(exec_result["backend_metadata"]["simulation_mode"], "noisy")
+        self.assertGreater(
+            exec_result["raw_result"].get("01", 0) + exec_result["raw_result"].get("10", 0),
+            0,
+        )
+        self.assertIn("local Qiskit Aer", data["explanation_by_level"]["beginner"])
+        self.assertIn("NoiseModel", data["explanation_by_level"]["beginner"])
+        self.assertIn("NoiseModel", data["explanation_by_level"]["intermediate"])
+        self.assertIn("Kraus", data["explanation_by_level"]["technical"])
 
     def test_execute_uses_editor_code(self):
         resp = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})

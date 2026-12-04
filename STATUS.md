@@ -5,15 +5,15 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 ## Current Release & Phase
 
 - **Repository:** `https://github.com/fusselc/QuantumUI`
-- **Current version:** `0.1.0` (Phase 1 — Private Simulator Lab MVP)
-- **Active focus:** Phase 1.5 complete (CI hardening, frontend dependency upgrade, and frontend/a11y test setup); ready to open Phase 2 (Trust and Learning Depth)
+- **Current version:** `0.1.0` (Phase 1 & 1.5 complete; Phase 2 in progress)
+- **Active focus:** Phase 2 — Trust and Learning Depth (Deliverable 1 complete; side-by-side comparisons, code diff view, and golden-set evaluation next)
 - **Last updated:** 2026-12-03
 
-## What Is Built Today (v0.1.0)
+## What Is Built Today (v0.1.0 + Phase 2 Deliverable 1)
 
-- Offline natural-language template matcher with 5 curated templates (superposition, Bell entanglement, phase shift, interference, phase flip). Unknown prompts fail closed in plain English.
-- AST static validation, import restrictions, and cryptographic-attack/offensive-security refusal.
-- Local Qiskit Aer simulator execution with transpilation telemetry and 3-level explanations (beginner, intermediate, technical).
+- Offline natural-language template matcher with 8 curated templates: 5 foundational templates (superposition, Bell entanglement, phase shift, interference, phase flip) and 3 local Aer noise templates (depolarizing Bell state, asymmetric readout error on superposition, and amplitude/phase damping decoherence). Unknown prompts fail closed in plain English.
+- AST static validation with tight import allowlisting (`qiskit`, `qiskit_aer.noise`, `math`) and cryptographic-attack/offensive-security refusal.
+- Local Qiskit Aer simulator execution supporting both ideal and `NoiseModel` runs with optional deterministic seeding, noise telemetry, and noise-aware 3-level explanations (beginner, intermediate, technical).
 - File-backed atomic private experiment store with version history and runnable `.ipynb` notebook export.
 - React + TypeScript + Vite frontend (`ExecutionControlBar.tsx` and `SharingPanel.tsx` exist as local-only scaffolding; hardware execution and public sharing are inactive in v0.1.0).
 
@@ -51,12 +51,14 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 - Hosted language-model API calls or external provider credentials
 - Public community dataset publishing, social media posting, or arXiv submission packaging
 
-## Active Task Queue (Next Up)
+## Active Task Queue (Phase 2 — Trust and Learning Depth)
 
-1. ~~**CI & Dependabot hardening:** Add `ruff`, `mypy`, pip/npm caching, `concurrency`, and read-only permissions to `.github/workflows/ci.yml`; add `.github/dependabot.yml` grouping minor/patch updates separately from major bumps.~~ *(Completed)*
-2. ~~**Coordinated `/frontend` dependency upgrade:** Upgrade `vite`, `@vitejs/plugin-react`, and `source-map-js` (CVE-2026-93749) together and regenerate `frontend/package-lock.json` cleanly.~~ *(Completed)*
-3. ~~**Frontend linting & tests:** Install `eslint` so `npm run lint` works, and add Vitest + React Testing Library + `axe-core` with an `npm test` script wired into CI.~~ *(Completed)*
-4. **Phase 2 (once Tasks 1-3 are green):** Noise-oriented Aer templates, side-by-side result comparisons, "what changed?" code diff view, and golden-set Qiskit evaluation suite.
+*(Phase 1.5 prerequisites — CI & Dependabot hardening, coordinated `/frontend` dependency upgrade, and frontend ESLint + Vitest + axe tests — are complete.)*
+
+1. ~~**Noise-oriented local Aer templates:** Add `qiskit_aer.noise` (`NoiseModel`) execution support, tight import allowlisting, noise telemetry, noise-aware 3-level explanations, and curated noisy Bell / readout-error / decoherence templates.~~ *(Completed)*
+2. **Side-by-side result comparisons:** Compare measurement histograms and telemetry across two local simulator runs (e.g., ideal vs. noisy or before/after code edits).
+3. **"What changed?" code diff view:** Surface an accessible diff and provenance summary whenever a user edits AI-generated or template Qiskit code.
+4. **Golden-set Qiskit evaluation suite:** Add an automated evaluation harness checking syntax, import allowlists, circuit validity, simulator execution, explanation structure, and safety/refusal policy across a curated prompt suite.
 
 ## Verification Commands
 
