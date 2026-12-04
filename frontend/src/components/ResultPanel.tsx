@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BarChart3, BookOpen, Clock, Activity } from 'lucide-react';
+import { BarChart3, BookOpen, Clock, Activity, Waves, CheckCircle2 } from 'lucide-react';
 import { ExecutionResult, ExplanationByLevel } from '../types';
 
 interface ResultPanelProps {
@@ -31,25 +31,73 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
   const rawCounts = result.raw_result;
   const totalShots = Object.values(rawCounts).reduce((a, b) => a + b, 0);
+  const noiseMeta = result.noise_metadata;
+  const isNoisy = Boolean(noiseMeta?.enabled || result.backend_metadata?.noise_enabled);
+  const noiseSummary =
+    noiseMeta?.summary ||
+    (isNoisy
+      ? 'Local Aer NoiseModel active on this simulation.'
+      : 'Ideal noiseless local Aer simulation.');
+  const noiseChannels = noiseMeta?.noise_instructions ?? [];
+  const seedValue = result.backend_metadata?.seed_simulator;
+  const hasSeed = typeof seedValue === 'number';
+  const transpiledDepth =
+    typeof result.backend_metadata?.transpiled_depth === 'number'
+      ? result.backend_metadata.transpiled_depth
+      : undefined;
 
   return (
     <div className="glass-panel p-4 flex flex-col gap-4">
       {/* Header with Telemetry */}
-      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <div className="flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-cyan-400" />
+          <BarChart3 className="w-4 h-4 text-cyan-400" aria-hidden="true" />
           <h3 className="text-sm font-semibold text-slate-200">Measurement Outcomes (Histogram)</h3>
         </div>
         <div className="flex items-center gap-3 text-xs text-slate-400">
+          {result.execution_time_ms !== undefined && (
+            <span className="flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+              {result.execution_time_ms} ms
+            </span>
+          )}
           <span className="flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5 text-slate-500" />
-            {result.execution_time_ms} ms
-          </span>
-          <span className="flex items-center gap-1">
-            <Activity className="w-3.5 h-3.5 text-emerald-400" />
+            <Activity className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
             {totalShots} shots
           </span>
         </div>
+      </div>
+
+      {/* Simulation Mode & Noise Telemetry Banner */}
+      <div
+        className={`rounded-lg border p-3 text-xs flex flex-col gap-1.5 ${
+          isNoisy
+            ? 'bg-amber-950/40 border-amber-700/70 text-amber-100'
+            : 'bg-emerald-950/30 border-emerald-800/60 text-emerald-100'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            {isNoisy ? (
+              <Waves className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+            )}
+            {isNoisy ? 'Noisy Local Simulator (NoiseModel)' : 'Ideal Local Simulator (Noiseless)'}
+          </span>
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+            {transpiledDepth !== undefined && (
+              <span>Transpiled depth: {transpiledDepth}</span>
+            )}
+            {hasSeed && <span>Seed: {seedValue}</span>}
+          </div>
+        </div>
+        <p className="text-slate-200/90 leading-relaxed">{noiseSummary}</p>
+        {isNoisy && noiseChannels.length > 0 && (
+          <p className="text-[11px] font-mono text-amber-200/90">
+            Active noise channels: {noiseChannels.join(', ')}
+          </p>
+        )}
       </div>
 
       {/* Visual Histogram Bars */}
@@ -86,6 +134,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
                 <button
                   key={lvl}
                   type="button"
+                  aria-pressed={level === lvl}
                   onClick={() => setLevel(lvl)}
                   className={`text-[11px] font-medium px-2.5 py-0.5 rounded capitalize transition-all ${
                     level === lvl

@@ -120,6 +120,20 @@ class ExecutionResult(CompatBaseModel):
     timestamps: Dict[str, str] = Field(default_factory=dict)
 
 
+class ExecutionRunRecord(CompatBaseModel):
+    run_id: str = Field(..., description="Unique identifier for this completed simulator run.")
+    run_number: int = Field(..., ge=1, description="1-based run index within this experiment.")
+    code_version: int = Field(..., ge=1, description="Code version number from code_version_history.")
+    author: str = Field(default="ai", description="'ai' or 'user' provenance of executed code.")
+    shots: int = Field(..., ge=1)
+    seed_simulator: Optional[int] = None
+    raw_result: Dict[str, int] = Field(default_factory=dict)
+    noise_metadata: NoiseMetadata = Field(default_factory=NoiseMetadata)
+    backend_metadata: Dict[str, Any] = Field(default_factory=dict)
+    execution_time_ms: Optional[float] = None
+    completed_at: str
+
+
 class SharingState(CompatBaseModel):
     private: bool = Field(default=True, description="Private by default.")
     repository: bool = Field(default=False)
@@ -162,6 +176,7 @@ class ExperimentRecord(CompatBaseModel):
     validation_report: Optional[ValidationReport] = None
     execution_config: ExecutionConfig = Field(default_factory=ExecutionConfig)
     execution_result: ExecutionResult = Field(default_factory=ExecutionResult)
+    execution_history: List[ExecutionRunRecord] = Field(default_factory=list)
     explanation_by_level: Optional[ExplanationByLevel] = None
     sharing_state: SharingState = Field(default_factory=SharingState)
     provenance: Provenance = Field(default_factory=Provenance)

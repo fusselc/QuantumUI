@@ -96,6 +96,8 @@ noise_model.add_all_qubit_quantum_error(depolarizing_error(0.08, 2), ['cx'])
         self.assertTrue(first.backend_metadata["noise_enabled"])
         self.assertEqual(first.backend_metadata["simulation_mode"], "noisy")
         self.assertEqual(first.backend_metadata["seed_simulator"], 42)
+        self.assertGreaterEqual(first.backend_metadata["circuit_depth"], 1)
+        self.assertGreaterEqual(first.backend_metadata["transpiled_depth"], 1)
 
     def test_invalid_noise_model_variable_fails_safely(self):
         code = """from qiskit import QuantumCircuit
