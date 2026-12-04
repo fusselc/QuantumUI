@@ -53,7 +53,7 @@ class ExportService:
                     "from qiskit.visualization import plot_histogram\n",
                     "import matplotlib.pyplot as plt\n",
                     "\n",
-                    "simulator = AerSimulator()\n",
+                    "simulator = AerSimulator(noise_model=globals().get('noise_model'))\n",
                     f"job = simulator.run(qc, shots={shots})\n",
                     "result = job.result()\n",
                     "counts = result.get_counts()\n",

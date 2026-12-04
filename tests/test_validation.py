@@ -67,5 +67,44 @@ qc.h(0)
         self.assertFalse(report.safety_passed)
         self.assertTrue(any("shor" in kw.lower() for kw in report.blocked_keywords))
 
+    def test_qiskit_aer_noise_imports_allowed(self):
+        code = """from qiskit import QuantumCircuit
+from qiskit_aer.noise import NoiseModel, depolarizing_error, ReadoutError, amplitude_damping_error, phase_damping_error
+from qiskit_aer import noise
+qc = QuantumCircuit(1, 1)
+qc.h(0)
+qc.measure(0, 0)
+noise_model = NoiseModel()
+"""
+        report = validate_code(code)
+        self.assertTrue(report.is_valid, report.errors)
+        self.assertTrue(report.imports_passed)
+        self.assertEqual(report.unauthorized_imports, [])
+
+    def test_non_allowlisted_imports_and_crypto_in_noisy_code_blocked(self):
+        disallowed_code = """from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+import qiskit_ibm_runtime
+import json
+qc = QuantumCircuit(1, 1)
+qc.h(0)
+"""
+        report = validate_code(disallowed_code)
+        self.assertFalse(report.is_valid)
+        self.assertFalse(report.imports_passed)
+        self.assertIn("qiskit_aer", report.unauthorized_imports)
+        self.assertIn("qiskit_ibm_runtime", report.unauthorized_imports)
+        self.assertIn("json", report.unauthorized_imports)
+
+        crypto_noisy_code = """from qiskit import QuantumCircuit
+from qiskit_aer.noise import NoiseModel, depolarizing_error
+# Attempt RSA crack with depolarizing error
+qc = QuantumCircuit(2, 2)
+qc.h(0)
+"""
+        crypto_report = validate_code(crypto_noisy_code)
+        self.assertFalse(crypto_report.is_valid)
+        self.assertFalse(crypto_report.safety_passed)
+
 if __name__ == "__main__":
     unittest.main()

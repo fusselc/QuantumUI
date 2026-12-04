@@ -89,13 +89,31 @@ class ExecutionConfig(CompatBaseModel):
     primitive_type: PrimitiveType = Field(default=PrimitiveType.SAMPLER)
     backend_id: str = Field(default="aer_simulator", description="Target backend identifier.")
     shots: int = Field(default=1024, ge=1, le=100000)
+    seed_simulator: Optional[int] = Field(
+        default=None,
+        ge=0,
+        le=2147483647,
+        description="Optional random seed for reproducible local Aer simulation.",
+    )
     mode: str = Field(default="job", description="job, session, or batch")
     transpiler_settings: TranspilerSettings = Field(default_factory=TranspilerSettings)
+
+
+class NoiseMetadata(CompatBaseModel):
+    enabled: bool = Field(default=False, description="True when a non-trivial local Aer NoiseModel was applied.")
+    noise_instructions: List[str] = Field(default_factory=list, description="Instructions affected by the NoiseModel.")
+    noise_qubits: List[int] = Field(default_factory=list, description="Specific qubits targeted by local errors, if any.")
+    basis_gates: List[str] = Field(default_factory=list, description="Noise model basis gates.")
+    summary: str = Field(
+        default="Ideal noiseless local Aer simulation.",
+        description="Plain-English summary of active noise model.",
+    )
 
 
 class ExecutionResult(CompatBaseModel):
     raw_result: Optional[Dict[str, int]] = Field(default=None, description="Measurement outcome counts (e.g. {'00': 512, '11': 512}).")
     backend_metadata: Dict[str, Any] = Field(default_factory=dict)
+    noise_metadata: NoiseMetadata = Field(default_factory=NoiseMetadata)
     status: ExecutionStatus = Field(default=ExecutionStatus.DRAFT)
     error_message: Optional[str] = None
     execution_time_ms: Optional[float] = None

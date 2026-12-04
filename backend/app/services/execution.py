@@ -1,22 +1,24 @@
 import time
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from qiskit import QuantumCircuit
 from qiskit_aer import AerSimulator
+from qiskit_aer.noise import NoiseModel
 
 from app.models.schemas import (
     CircuitOperation,
     ExecutionConfig,
     ExecutionResult,
     ExecutionStatus,
+    NoiseMetadata,
     ValidationReport,
 )
 from app.services.validation import validate_code
 
 SIMULATOR_ID = "aer_simulator"
-ALLOWED_MODULES = {"qiskit", "qiskit_aer", "math"}
+MAX_SIMULATOR_QUBITS = 20
 
 GATE_LABELS = {
     "h": "Hadamard",
@@ -54,10 +56,15 @@ def package_version(distribution: str) -> str:
 def _restricted_import(name, globals=None, locals=None, fromlist=(), level=0):
     if level != 0:
         raise ImportError("Relative imports are not allowed in experiment code.")
-    root = name.split(".")[0]
-    if root not in ALLOWED_MODULES:
+    allowed = (
+        name in {"qiskit", "math", "qiskit_aer.noise"}
+        or name.startswith("qiskit.")
+        or name.startswith("qiskit_aer.noise.")
+        or (name == "qiskit_aer" and bool(fromlist) and set(fromlist) <= {"noise"})
+    )
+    if not allowed:
         raise ImportError(
-            f"This lab can only import Qiskit and the math module. Import of '{name}' is not allowed."
+            f"This lab only allows importing 'qiskit', 'qiskit_aer.noise', and 'math'. Import of '{name}' is not allowed."
         )
     return __import__(name, globals, locals, fromlist, level)
 
@@ -150,7 +157,7 @@ def describe_circuit(qc: QuantumCircuit) -> Tuple[str, List[CircuitOperation]]:
     return description, operations
 
 
-def build_circuit(code_str: str) -> QuantumCircuit:
+def build_circuit_and_noise_model(code_str: str) -> Tuple[QuantumCircuit, Optional[NoiseModel]]:
     namespace: Dict[str, Any] = {"__builtins__": _SAFE_BUILTINS}
     try:
         exec(code_str, namespace, namespace)
@@ -168,7 +175,56 @@ def build_circuit(code_str: str) -> QuantumCircuit:
             "This code did not create a variable named qc that is a Qiskit QuantumCircuit. "
             "Assign the circuit to qc, then try again."
         )
+    if qc.num_qubits < 1 or qc.num_qubits > MAX_SIMULATOR_QUBITS:
+        raise CircuitBuildError(
+            f"Local simulator circuits must use between 1 and {MAX_SIMULATOR_QUBITS} qubits "
+            f"(this circuit uses {qc.num_qubits})."
+        )
+
+    raw_noise_model = namespace.get("noise_model")
+    if raw_noise_model is not None and not isinstance(raw_noise_model, NoiseModel):
+        raise CircuitBuildError(
+            "If you define noise_model, it must be a Qiskit Aer NoiseModel instance."
+        )
+    return qc, raw_noise_model
+
+
+def build_circuit(code_str: str) -> QuantumCircuit:
+    qc, _noise_model = build_circuit_and_noise_model(code_str)
     return qc
+
+
+def _build_noise_metadata(noise_model: Optional[NoiseModel]) -> NoiseMetadata:
+    if noise_model is None or noise_model.is_ideal():
+        return NoiseMetadata(
+            enabled=False,
+            summary="Ideal noiseless local Aer simulation.",
+        )
+
+    noise_instructions = sorted(str(op) for op in noise_model.noise_instructions)
+    noise_qubits = sorted(int(q) for q in noise_model.noise_qubits)
+    basis_gates = sorted(str(g) for g in noise_model.basis_gates)
+    gate_ops = [op for op in noise_instructions if op != "measure"]
+    has_readout = "measure" in noise_instructions
+
+    if gate_ops and has_readout:
+        summary = (
+            f"Local Aer NoiseModel active on gates ({', '.join(gate_ops)}) and measurement readout."
+        )
+    elif has_readout:
+        summary = "Local Aer NoiseModel active on measurement readout."
+    elif gate_ops:
+        summary = f"Local Aer NoiseModel active on instructions: {', '.join(gate_ops)}."
+    else:
+        summary = "Local Aer NoiseModel active."
+
+    return NoiseMetadata(
+        enabled=True,
+        noise_instructions=noise_instructions,
+        noise_qubits=noise_qubits,
+        basis_gates=basis_gates,
+        summary=summary,
+    )
 
 
 def describe_circuit_code(code_str: str) -> Tuple[str, List[CircuitOperation]]:
@@ -200,7 +256,7 @@ class ExecutionService:
             )
 
         try:
-            qc = build_circuit(code_str)
+            qc, noise_model = build_circuit_and_noise_model(code_str)
         except CircuitBuildError as exc:
             return _failed(str(exc))
 
@@ -210,10 +266,17 @@ class ExecutionService:
                 "Add a measurement so the simulator can count results. This run did not invent counts."
             )
 
+        noise_meta = _build_noise_metadata(noise_model)
         description, _operations = describe_circuit(qc)
+        sim_kwargs: Dict[str, Any] = {}
+        if noise_meta.enabled and noise_model is not None:
+            sim_kwargs["noise_model"] = noise_model
+        if config.seed_simulator is not None:
+            sim_kwargs["seed_simulator"] = config.seed_simulator
+
         start_time = time.perf_counter()
         try:
-            job = AerSimulator().run(qc, shots=config.shots)
+            job = AerSimulator(**sim_kwargs).run(qc, shots=config.shots)
             counts = job.result().get_counts()
         except Exception as exc:
             return _failed(
@@ -228,12 +291,17 @@ class ExecutionService:
             raw_result=raw_result,
             backend_metadata={
                 "simulator": SIMULATOR_ID,
+                "simulation_mode": "noisy" if noise_meta.enabled else "ideal",
+                "noise_enabled": noise_meta.enabled,
+                "noise_model": noise_meta.dump_dict(),
+                "seed_simulator": config.seed_simulator,
                 "qubits": qc.num_qubits,
                 "shots": config.shots,
                 "qiskit_version": package_version("qiskit"),
                 "qiskit_aer_version": package_version("qiskit-aer"),
                 "circuit_description": description,
             },
+            noise_metadata=noise_meta,
             status=ExecutionStatus.COMPLETE,
             execution_time_ms=round(elapsed_ms, 2),
             timestamps={"submitted_at": now, "completed_at": now},

@@ -1,7 +1,11 @@
 import ast
 import re
-from typing import List, Set
+from typing import List, Optional, Set
 from app.models.schemas import ValidationReport
+
+ALLOWED_MODULES: Set[str] = {"qiskit", "math"}
+ALLOWED_AER_SUBMODULES: Set[str] = {"qiskit_aer.noise"}
+ALLOWED_AER_FROM_NAMES: Set[str] = {"noise"}
 
 UNAUTHORIZED_MODULES: Set[str] = {
     "cryptography", "socket", "subprocess", "os", "sys", "requests", "urllib", "http",
@@ -24,6 +28,16 @@ BLOCKED_CRYPTO_PATTERNS: List[re.Pattern] = [
     re.compile(r"\bkey\s+breaking\b", re.IGNORECASE),
     re.compile(r"\belliptic\s+curve\s+(?:crack|break)\b", re.IGNORECASE)
 ]
+
+
+def _is_allowed_import(module_name: str, imported_names: Optional[List[str]] = None) -> bool:
+    if module_name in ALLOWED_MODULES or module_name.startswith("qiskit."):
+        return True
+    if module_name in ALLOWED_AER_SUBMODULES or module_name.startswith("qiskit_aer.noise."):
+        return True
+    if module_name == "qiskit_aer" and imported_names:
+        return all(name in ALLOWED_AER_FROM_NAMES for name in imported_names)
+    return False
 
 
 class CodeValidator:
@@ -65,15 +79,34 @@ class CodeValidator:
                             unauthorized_imports.append(alias.name)
                             imports_passed = False
                             errors.append(f"Security Violation: Import of '{alias.name}' is strictly prohibited.")
+                        elif not _is_allowed_import(alias.name):
+                            unauthorized_imports.append(alias.name)
+                            imports_passed = False
+                            errors.append(
+                                f"Security Violation: Import of '{alias.name}' is not allowed. "
+                                "Only 'qiskit', 'qiskit_aer.noise', and 'math' are permitted."
+                            )
 
                 # From import checks: from x import y
                 elif isinstance(node, ast.ImportFrom):
-                    if node.module:
+                    if node.level != 0:
+                        unauthorized_imports.append(node.module or ".")
+                        imports_passed = False
+                        errors.append("Security Violation: Relative imports are not allowed in experiment code.")
+                    elif node.module:
                         base_mod = node.module.split(".")[0]
+                        imported_names = [alias.name for alias in node.names]
                         if base_mod in UNAUTHORIZED_MODULES:
                             unauthorized_imports.append(node.module)
                             imports_passed = False
                             errors.append(f"Security Violation: Import from '{node.module}' is strictly prohibited.")
+                        elif not _is_allowed_import(node.module, imported_names):
+                            unauthorized_imports.append(node.module)
+                            imports_passed = False
+                            errors.append(
+                                f"Security Violation: Import from '{node.module}' is not allowed. "
+                                "Only 'qiskit', 'qiskit_aer.noise', and 'math' are permitted."
+                            )
 
                 # Forbidden builtin function calls: eval(), exec(), open()
                 elif isinstance(node, ast.Call):

@@ -135,6 +135,105 @@ TEMPLATES_CATALOG: Dict[str, Template] = {
             intermediate="Initializes qubit to |1> using Pauli-X (NOT), then applies Hadamard: H|1> = (|0> - |1>)/sqrt(2) (the |-> state). It is an eigenstate of the Pauli-X operator with eigenvalue -1.",
             technical="Unitary sequence H * X on basis |0> produces state |->. Density matrix off-diagonal coherence terms are negative real (-0.5), pointing to (-1, 0, 0) on the Bloch Sphere."
         )
+    ),
+
+    "noisy-bell-depolarizing": Template(
+        template_id="noisy-bell-depolarizing",
+        name="Noisy Bell State (Depolarizing Error)",
+        description="Simulates 1-qubit and 2-qubit depolarizing gate noise on a Bell state so you can see how gate errors introduce |01> and |10> mismatches.",
+        difficulty=DifficultyLevel.INTERMEDIATE,
+        category="Noise & Decoherence",
+        prompt_text="Create a noisy Bell state with depolarizing gate error on the local Qiskit Aer simulator and measure both qubits.",
+        suggestion_chips=[
+            "Lower the CNOT depolarizing error from 0.08 to 0.01",
+            "Remove noise_model to compare against an ideal Bell state",
+            "Increase shots to 2048 to inspect error leakage counts"
+        ],
+        qiskit_code=(
+            "from qiskit import QuantumCircuit\n"
+            "from qiskit_aer.noise import NoiseModel, depolarizing_error\n\n"
+            "# 2 Qubits, 2 Classical bits\n"
+            "qc = QuantumCircuit(2, 2)\n"
+            "qc.h(0)       # Superposition on qubit 0\n"
+            "qc.cx(0, 1)   # Entangle qubit 0 and qubit 1 into |Phi+>\n"
+            "qc.measure([0, 1], [0, 1])\n\n"
+            "# Local Aer depolarizing noise model (1-qubit and 2-qubit gate errors)\n"
+            "noise_model = NoiseModel()\n"
+            "noise_model.add_all_qubit_quantum_error(depolarizing_error(0.02, 1), ['h'])\n"
+            "noise_model.add_all_qubit_quantum_error(depolarizing_error(0.08, 2), ['cx'])\n"
+        ),
+        circuit_description="Qubits 0 and 1 initialized. Hadamard applied to Qubit 0. CNOT applied with Control Qubit 0 and Target Qubit 1. Measurements applied to both qubits under a local depolarizing NoiseModel.",
+        explanation_by_level=ExplanationByLevel(
+            beginner="In an ideal Bell state, the two linked coins always match (only 00 or 11). Here, simulated gate noise occasionally bumps the qubits mid-operation, so mismatched 01 and 10 outcomes leak into the histogram.",
+            intermediate="Applies 1-qubit (p=0.02 on H) and 2-qubit (p=0.08 on CX) depolarizing channels to |Phi+> = (|00> + |11>)/sqrt(2). Mixing the state toward the maximally mixed state reduces Bell correlation and populates |01> and |10>.",
+            technical="Models gate imperfections via depolarizing CPTP maps E(rho) = (1 - p)rho + p * I / 2^n after H and CX. The resulting Werner-like mixed state lowers Bell fidelity F = <Phi+|rho|Phi+> and reduces Tr(rho * (Z_0 (x) Z_1)) below 1."
+        )
+    ),
+
+    "readout-error-superposition": Template(
+        template_id="readout-error-superposition",
+        name="Readout Error on Superposition (Measurement Bias)",
+        description="Shows how asymmetric classical measurement bit-flip errors skew an ideal 50/50 quantum superposition without altering the gate itself.",
+        difficulty=DifficultyLevel.INTERMEDIATE,
+        category="Noise & Decoherence",
+        prompt_text="Demonstrate asymmetric readout error on a single-qubit superposition using a local Qiskit Aer NoiseModel.",
+        suggestion_chips=[
+            "Make the readout error symmetric [[0.90, 0.10], [0.10, 0.90]]",
+            "Replace H with X to see how often |1> is misread as 0",
+            "Compare with the ideal Quantum Coin Flipper"
+        ],
+        qiskit_code=(
+            "from qiskit import QuantumCircuit\n"
+            "from qiskit_aer.noise import NoiseModel, ReadoutError\n\n"
+            "# 1 Qubit, 1 Classical bit\n"
+            "qc = QuantumCircuit(1, 1)\n"
+            "qc.h(0)       # Ideal 50/50 superposition |+>\n"
+            "qc.measure(0, 0)\n\n"
+            "# Asymmetric local readout error: P(read 1 | state 0) = 0.05, P(read 0 | state 1) = 0.18\n"
+            "noise_model = NoiseModel()\n"
+            "readout_err = ReadoutError([[0.95, 0.05], [0.18, 0.82]])\n"
+            "noise_model.add_all_qubit_readout_error(readout_err)\n"
+        ),
+        circuit_description="Qubit 0 initialized. Hadamard gate applied to Qubit 0. Measurement applied to Qubit 0 under a local asymmetric ReadoutError NoiseModel.",
+        explanation_by_level=ExplanationByLevel(
+            beginner="The quantum coin still spins fairly 50/50, but the simulated detector misreads 1 as 0 more often (18%) than it misreads 0 as 1 (5%). That measurement bias shifts the final counts toward 0 even though the gate was perfect.",
+            intermediate="H|0> prepares the balanced superposition |+>, whose ideal measurement distribution is [0.5, 0.5]. Applying the asymmetric readout confusion matrix [[0.95, 0.05], [0.18, 0.82]] biases expected frequencies to ~56.5% |0> and ~43.5% |1>.",
+            technical="Models SPAM readout relaxation via classical assignment matrix M = [[0.95, 0.05], [0.18, 0.82]] acting on ideal Born probabilities p_ideal = [0.5, 0.5]^T, yielding p_obs = M^T p_ideal = [0.565, 0.435]^T."
+        )
+    ),
+
+    "decoherence-damping": Template(
+        template_id="decoherence-damping",
+        name="Amplitude & Phase Damping (T1/T2 Decoherence)",
+        description="Combines T1-like energy relaxation and T2-like dephasing during an idle window between two Hadamard gates, spoiling destructive interference.",
+        difficulty=DifficultyLevel.INTERMEDIATE,
+        category="Noise & Decoherence",
+        prompt_text="Simulate amplitude damping and phase damping decoherence between two Hadamard gates on the local Aer simulator.",
+        suggestion_chips=[
+            "Set phase damping to 0.0 to isolate amplitude damping",
+            "Increase damping rates to watch |1> error counts grow",
+            "Compare against ideal Quantum Interference"
+        ],
+        qiskit_code=(
+            "from qiskit import QuantumCircuit\n"
+            "from qiskit_aer.noise import NoiseModel, amplitude_damping_error, phase_damping_error\n\n"
+            "# 1 Qubit, 1 Classical bit: H -> idle -> H (ideal outcome is 100% |0>)\n"
+            "qc = QuantumCircuit(1, 1)\n"
+            "qc.h(0)       # Create superposition |+>\n"
+            "qc.id(0)      # Idle window where T1/T2 decoherence acts\n"
+            "qc.h(0)       # Recombine waves; ideal destructive interference cancels |1>\n"
+            "qc.measure(0, 0)\n\n"
+            "# Combine T1-like amplitude damping and T2-like phase damping on the idle gate\n"
+            "noise_model = NoiseModel()\n"
+            "damping = amplitude_damping_error(0.12).compose(phase_damping_error(0.18))\n"
+            "noise_model.add_all_qubit_quantum_error(damping, ['id'])\n"
+        ),
+        circuit_description="Qubit 0 initialized. Hadamard gate applied, followed by an Identity idle gate subject to amplitude and phase damping, a second Hadamard gate, and measurement.",
+        explanation_by_level=ExplanationByLevel(
+            beginner="Without noise, two Hadamard gates cancel out 1 completely and return 0 every single time. Adding energy loss and phase scrambling during the pause between them ruins that perfect cancellation, so some 1 outcomes appear.",
+            intermediate="Ideally H * I * H |0> = |0> with 100% probability. Composing amplitude damping (gamma=0.12) and phase damping (lambda=0.18) on the idle gate decays off-diagonal coherence in |+>, causing the second Hadamard to produce non-zero |1> counts.",
+            technical="Applies composed Kraus channels E_phase(0.18) o E_amp(0.12) to rho = |+><+| during the identity delay. Attenuation of off-diagonal coherence rho_01 reduces constructive interference at |0> after the final H gate, yielding P(1) > 0."
+        )
     )
 }
 
