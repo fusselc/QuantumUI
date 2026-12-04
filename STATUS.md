@@ -6,7 +6,7 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 
 - **Repository:** `https://github.com/fusselc/QuantumUI`
 - **Current version:** `0.1.0` (Phase 1 — Private Simulator Lab MVP)
-- **Active focus:** Phase 1.5 (CI hardening, frontend dependency upgrade, and frontend/a11y test setup) before opening Phase 2 (Trust and Learning Depth)
+- **Active focus:** Phase 1.5 complete (CI hardening, frontend dependency upgrade, and frontend/a11y test setup); ready to open Phase 2 (Trust and Learning Depth)
 - **Last updated:** 2026-12-03
 
 ## What Is Built Today (v0.1.0)
@@ -28,7 +28,7 @@ QuantumUI/
 ├── .cursor/rules/quantumui.mdc     # Cursor auto-load rule pointer
 ├── .github/
 │   ├── dependabot.yml              # Weekly grouped dependency updates (pip, npm, github-actions)
-│   └── workflows/ci.yml            # CI checks (backend ruff, mypy, pytest; frontend build)
+│   └── workflows/ci.yml            # CI checks (backend ruff, mypy, pytest; frontend lint, test, build)
 ├── backend/app/
 │   ├── main.py                     # FastAPI app, CORS, RFC 9457 error handling
 │   ├── api/router.py               # /v1/templates, /v1/experiments, /v1/providers
@@ -55,7 +55,7 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 
 1. ~~**CI & Dependabot hardening:** Add `ruff`, `mypy`, pip/npm caching, `concurrency`, and read-only permissions to `.github/workflows/ci.yml`; add `.github/dependabot.yml` grouping minor/patch updates separately from major bumps.~~ *(Completed)*
 2. ~~**Coordinated `/frontend` dependency upgrade:** Upgrade `vite`, `@vitejs/plugin-react`, and `source-map-js` (CVE-2026-93749) together and regenerate `frontend/package-lock.json` cleanly.~~ *(Completed)*
-3. **Frontend linting & tests:** Install `eslint` so `npm run lint` works, and add Vitest + React Testing Library + `axe-core` with an `npm test` script wired into CI.
+3. ~~**Frontend linting & tests:** Install `eslint` so `npm run lint` works, and add Vitest + React Testing Library + `axe-core` with an `npm test` script wired into CI.~~ *(Completed)*
 4. **Phase 2 (once Tasks 1-3 are green):** Noise-oriented Aer templates, side-by-side result comparisons, "what changed?" code diff view, and golden-set Qiskit evaluation suite.
 
 ## Verification Commands
@@ -71,6 +71,6 @@ mypy backend
 # Frontend build & type check (required today)
 cd frontend && npm run build
 
-# Frontend lint & tests (once Task 3 is complete)
+# Frontend lint & tests (enforced in CI)
 cd frontend && npm run lint && npm test
 ```

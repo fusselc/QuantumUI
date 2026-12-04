@@ -54,7 +54,7 @@ export interface ExecutionConfig {
 
 export interface ExecutionResult {
   raw_result?: Record<string, number>;
-  backend_metadata: Record<string, any>;
+  backend_metadata: Record<string, unknown>;
   status: ExecutionStatus;
   error_message?: string;
   execution_time_ms?: number;

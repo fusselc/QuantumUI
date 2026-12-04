@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { api } from './api/client';
 import {
   Template,
@@ -14,6 +14,16 @@ import { ResultPanel } from './components/ResultPanel';
 import { SharingPanel } from './components/SharingPanel';
 import { Atom, Shield, AlertCircle } from 'lucide-react';
 
+function getErrorMessage(err: unknown): string {
+  if (err && typeof err === 'object' && 'detail' in err && typeof err.detail === 'string' && err.detail) {
+    return err.detail;
+  }
+  if (err instanceof Error) {
+    return err.message;
+  }
+  return 'An unexpected error occurred.';
+}
+
 export const App: React.FC = () => {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
@@ -22,23 +32,7 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Load initial templates and provider list
-  useEffect(() => {
-    async function loadInitial() {
-      try {
-        const tpls = await api.getTemplates();
-        setTemplates(tpls);
-        if (tpls.length > 0) {
-          handleSelectTemplate(tpls[0]);
-        }
-      } catch (err: any) {
-        console.error('Initialization error:', err);
-      }
-    }
-    loadInitial();
-  }, []);
-
-  const handleSelectTemplate = async (tpl: Template) => {
+  const handleSelectTemplate = useCallback(async (tpl: Template) => {
     setSelectedTemplate(tpl);
     setPromptText(tpl.prompt_text);
     setErrorMessage(null);
@@ -46,12 +40,28 @@ export const App: React.FC = () => {
     try {
       const exp = await api.createExperiment({ template_id: tpl.template_id });
       setExperiment(exp);
-    } catch (err: any) {
-      setErrorMessage(err.detail || err.message);
+    } catch (err) {
+      setErrorMessage(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  // Load initial templates
+  useEffect(() => {
+    async function loadInitial() {
+      try {
+        const tpls = await api.getTemplates();
+        setTemplates(tpls);
+        if (tpls.length > 0) {
+          await handleSelectTemplate(tpls[0]);
+        }
+      } catch (err) {
+        console.error('Initialization error:', err);
+      }
+    }
+    void loadInitial();
+  }, [handleSelectTemplate]);
 
   const handleGeneratePrompt = async () => {
     if (!promptText.trim()) return;
@@ -61,8 +71,8 @@ export const App: React.FC = () => {
       const exp = await api.createExperiment({ prompt_text: promptText });
       setExperiment(exp);
       setSelectedTemplate(null);
-    } catch (err: any) {
-      setErrorMessage(err.detail || err.message);
+    } catch (err) {
+      setErrorMessage(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -84,8 +94,8 @@ export const App: React.FC = () => {
     try {
       const updated = await api.validateCode(experiment.experiment_id, codeToValidate);
       setExperiment(updated);
-    } catch (err: any) {
-      setErrorMessage(err.detail || err.message);
+    } catch (err) {
+      setErrorMessage(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -103,8 +113,8 @@ export const App: React.FC = () => {
         code
       );
       setExperiment(updated);
-    } catch (err: any) {
-      setErrorMessage(err.detail || err.message);
+    } catch (err) {
+      setErrorMessage(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -150,7 +160,7 @@ export const App: React.FC = () => {
         <div className="mx-6 mt-4 p-3 rounded-lg bg-rose-950/80 border border-rose-800 text-xs text-rose-200 flex items-center gap-2 shadow-lg animate-fade-in">
           <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
           <span className="flex-1">{errorMessage}</span>
-          <button type="button" onClick={() => setErrorMessage(null)} className="text-rose-400 hover:text-rose-100 text-xs font-bold">✕</button>
+          <button type="button" onClick={() => setErrorMessage(null)} aria-label="Dismiss error" className="text-rose-400 hover:text-rose-100 text-xs font-bold">✕</button>
         </div>
       )}
 
