@@ -9,6 +9,7 @@ import { PromptBox } from './components/PromptBox';
 import { TemplateCard } from './components/TemplateCard';
 import { CircuitVisualizer } from './components/CircuitVisualizer';
 import { CodePanel } from './components/CodePanel';
+import { CodeDiffPanel } from './components/CodeDiffPanel';
 import { ExecutionControlBar } from './components/ExecutionControlBar';
 import { ResultPanel } from './components/ResultPanel';
 import { ResultComparisonPanel, ComparisonRunOption } from './components/ResultComparisonPanel';
@@ -176,6 +177,7 @@ export const App: React.FC = () => {
     try {
       const updated = await api.validateCode(experiment.experiment_id, codeToValidate);
       setExperiment(updated);
+      upsertExperimentHistory(updated);
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
     } finally {
@@ -301,6 +303,14 @@ export const App: React.FC = () => {
             validationReport={experiment?.validation_report}
             isLoading={loading}
           />
+
+          {experiment && (
+            <CodeDiffPanel
+              key={experiment.experiment_id}
+              versions={experiment.code_version_history}
+              currentCode={editorCode}
+            />
+          )}
 
           {experiment && (
             <ExecutionControlBar
