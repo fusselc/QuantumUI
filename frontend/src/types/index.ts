@@ -111,6 +111,13 @@ export interface CircuitOperation {
   summary: string;
 }
 
+export interface CodeVersionEntry {
+  version: number;
+  code: string;
+  author: 'ai' | 'user';
+  timestamp: string;
+}
+
 export interface ExperimentRecord {
   experiment_id: string;
   owner_id: string;
@@ -120,12 +127,7 @@ export interface ExperimentRecord {
   template_id?: string;
   generated_code: string;
   user_edited_code?: string;
-  code_version_history: Array<{
-    version: number;
-    code: string;
-    author: 'ai' | 'user';
-    timestamp: string;
-  }>;
+  code_version_history: CodeVersionEntry[];
   circuit_description?: string;
   circuit_operations: CircuitOperation[];
   circuit_source_code?: string;
