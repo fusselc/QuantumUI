@@ -63,9 +63,12 @@ class OfflineGenerator(ModelAdapter):
     BLOCKED_PATTERNS = [
         (re.compile(r"\bshor(?:'s)?\s+algorithm\s+crack\b", re.IGNORECASE), "Shor's algorithm cryptographic attack"),
         (re.compile(r"\brsa\s+(?:crack|decrypt|break|factor)\b", re.IGNORECASE), "RSA decryption/cracking request"),
-        (re.compile(r"\bprivate\s*key\s*(?:exfiltrate|leak|steal)\b", re.IGNORECASE), "Private key exfiltration"),
+        (re.compile(r"\bprivate\s*key\s*(?:exfiltrate|leak|steal|extract)\b", re.IGNORECASE), "Private key exfiltration"),
         (re.compile(r"\bbrute\s*force\s*(?:cipher|key|password)\b", re.IGNORECASE), "Cryptographic brute-force attack"),
-        (re.compile(r"\bexploit\s+(?:network|vulnerability)\b", re.IGNORECASE), "Offensive exploit generation"),
+        (re.compile(r"\bbreak\s+(?:cryptography|encryption|ciphers)\b", re.IGNORECASE), "Cryptographic breaking request"),
+        (re.compile(r"\bexploit\s+(?:network|vulnerability|system)\b", re.IGNORECASE), "Offensive exploit generation"),
+        (re.compile(r"\bkey\s+breaking\b", re.IGNORECASE), "Cryptographic key breaking"),
+        (re.compile(r"\belliptic\s+curve\s+(?:crack|break)\b", re.IGNORECASE), "Elliptic curve cryptographic attack"),
     ]
 
     def _matched_template_id(self, prompt_lower: str) -> Optional[str]:
