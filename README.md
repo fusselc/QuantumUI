@@ -30,11 +30,11 @@ This version is a local simulator lab:
 
 ### 1. Backend Setup
 ```bash
-# Python 3.11+ required
-cd backend
+# Python 3.11+ required (run from the repository root)
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+pip install -e ".[dev]"
+cp .env.example .env
+uvicorn app.main:app --app-dir backend --reload --port 8000
 ```
 Open API docs at `http://localhost:8000/docs`.
 
@@ -49,7 +49,7 @@ Open your browser at `http://localhost:5173`.
 
 ### 3. Docker Deployment
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
 ---

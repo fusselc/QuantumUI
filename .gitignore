@@ -19,6 +19,12 @@ frontend/build/
 
 # Data & Secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+.coverage
+coverage/
 data/experiments/
 data/experiments/*.json
 *.tmp
