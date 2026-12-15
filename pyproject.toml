@@ -59,3 +59,10 @@ ignore_missing_imports = true
 markers = [
     "hardware: marks tests requiring external quantum hardware (deselected in CI)",
 ]
+
+[tool.coverage.run]
+# sandbox_worker.py executes inside an isolated `python -I` child process that parent pytest-cov
+# cannot instrument without disabling `-I` isolation; it is verified end-to-end by test_execution_sandbox.py.
+omit = [
+    "backend/app/services/sandbox_worker.py",
+]

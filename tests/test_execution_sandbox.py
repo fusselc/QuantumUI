@@ -1,19 +1,29 @@
 import os
 import subprocess
 import sys
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from app.models.schemas import ExecutionConfig, ExecutionStatus
 from app.services.execution import CircuitBuildError, ExecutionService, build_circuit_and_noise_model
+from app.services.noise_serialization import deserialize_noise_model, serialize_noise_model
 from app.services.sandbox_policy import (
     DEFAULT_BUILD_TIMEOUT_SECONDS,
+    MAX_WORKER_STDOUT_BYTES,
     FrozenModuleProxy,
     build_restricted_import,
+    build_safe_builtins,
     load_allowed_symbol_exports,
 )
-from app.services.sandbox_runner import WORKER_PATH, build_scrubbed_env
+from app.services.sandbox_runner import (
+    WORKER_PATH,
+    SandboxExecutionError,
+    build_scrubbed_env,
+    run_circuit_in_sandbox,
+)
 from app.services.validation import validate_code
+from qiskit import QuantumCircuit, QuantumRegister
+from qiskit_aer.noise import NoiseModel, ReadoutError, amplitude_damping_error, depolarizing_error, phase_damping_error
 
 
 @pytest.mark.parametrize(
@@ -314,3 +324,87 @@ def test_audit_tripwire_blocks_open_socket_subprocess_and_ctypes() -> None:
         check=True,
     )
     assert proc.stdout.strip().split(",") == ["open", "socket", "subprocess", "ctypes"]
+
+
+def test_sandbox_policy_guarded_constructors_and_proxy_methods() -> None:
+    exports = load_allowed_symbol_exports(include_noise=True, max_qubits=20)
+    builtins_map = build_safe_builtins(exports)
+    assert "__import__" in builtins_map
+
+    math_proxy = builtins_map["__import__"]("math")
+    assert "pi" in dir(math_proxy)
+    assert "FrozenModuleProxy" in repr(math_proxy)
+    with pytest.raises(TypeError):
+        delattr(math_proxy, "pi")
+    with pytest.raises(ImportError):
+        builtins_map["__import__"]("math", level=1)
+
+    guarded_qr = exports["qiskit"]["QuantumRegister"]
+    guarded_qc = exports["qiskit"]["QuantumCircuit"]
+    qr = guarded_qr(2)
+    assert isinstance(qr, QuantumRegister)
+    qc = guarded_qc(qr)
+    assert isinstance(qc, QuantumCircuit)
+    assert qc.num_qubits == 2
+
+    with pytest.raises(ValueError, match="between 1 and 20 qubits"):
+        guarded_qr(25)
+    with pytest.raises(ValueError, match="between 1 and 20 qubits"):
+        guarded_qc(25, 25)
+    with pytest.raises(ValueError, match="between 1 and 20 qubits"):
+        guarded_qc(QuantumRegister(12), QuantumRegister(12))
+
+
+def test_noise_model_pure_json_roundtrip_and_malformed_payload_rejection() -> None:
+    nm = NoiseModel()
+    nm.add_all_qubit_quantum_error(depolarizing_error(0.05, 1), ["h"])
+    nm.add_quantum_error(amplitude_damping_error(0.1).compose(phase_damping_error(0.05)), ["id"], [0])
+    nm.add_all_qubit_readout_error(ReadoutError([[0.95, 0.05], [0.1, 0.9]]))
+    nm.add_readout_error(ReadoutError([[0.9, 0.1], [0.2, 0.8]]), [1])
+
+    serialized = serialize_noise_model(nm)
+    restored = deserialize_noise_model(serialized)
+    assert restored == nm
+
+    for bad_payload in [
+        "not-a-dict",
+        {"default_quantum_errors": "bad"},
+        {"default_quantum_errors": {"h": []}},
+        {"default_quantum_errors": {"h": [[]]}},
+        {"default_quantum_errors": {"h": [[[]]]}},
+        {"default_quantum_errors": {"h": [[["bad"]]]}},
+        {"local_quantum_errors": {"h": "bad"}},
+        {"local_quantum_errors": {"h": ["bad"]}},
+        {"local_quantum_errors": {"h": [{"qubits": ["x"], "kraus": []}]}},
+        {"default_readout_error": []},
+        {"default_readout_error": [[]]},
+        {"default_readout_error": [[True]]},
+        {"local_readout_errors": "bad"},
+        {"local_readout_errors": ["bad"]},
+        {"local_readout_errors": [{"qubits": ["x"], "probabilities": [[1.0]]}]},
+    ]:
+        with pytest.raises(ValueError):
+            deserialize_noise_model(bad_payload)
+
+
+def test_sandbox_runner_defends_against_malformed_worker_output() -> None:
+    def _run_with_mocked_output(stdout: str, stderr: str = "", returncode: int = 0) -> None:
+        fake_proc = MagicMock()
+        fake_proc.communicate.return_value = (stdout, stderr)
+        fake_proc.returncode = returncode
+        fake_proc._handle = 0
+        with patch("app.services.sandbox_runner.subprocess.Popen", return_value=fake_proc):
+            run_circuit_in_sandbox("from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\n")
+
+    with pytest.raises(SandboxExecutionError, match="size limit"):
+        _run_with_mocked_output("x" * (MAX_WORKER_STDOUT_BYTES + 1))
+    with pytest.raises(SandboxExecutionError, match="memory limit"):
+        _run_with_mocked_output("", stderr="MemoryError", returncode=1)
+    with pytest.raises(SandboxExecutionError, match="stopped unexpectedly"):
+        _run_with_mocked_output("", stderr="", returncode=1)
+    with pytest.raises(SandboxExecutionError, match="invalid response payload"):
+        _run_with_mocked_output("not-json")
+    with pytest.raises(SandboxExecutionError, match="did not return a serialized circuit"):
+        _run_with_mocked_output('{"ok": true}')
+    with pytest.raises(SandboxExecutionError, match="deserialize validated QPY"):
+        _run_with_mocked_output('{"ok": true, "qpy_b64": "!!!not-base64!!!"}')
