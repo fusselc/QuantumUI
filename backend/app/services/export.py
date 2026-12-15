@@ -22,8 +22,8 @@ class ExportService:
                     "\n",
                     "---",
                     "### Plain-Language Summary\n",
-                    f"{record.explanation_by_level.beginner if record.explanation_by_level else 'No explanation generated.'}\n"
-                ]
+                    f"{record.explanation_by_level.beginner if record.explanation_by_level else 'No explanation generated.'}\n",
+                ],
             },
             {
                 "cell_type": "code",
@@ -32,17 +32,15 @@ class ExportService:
                 "outputs": [],
                 "source": [
                     "# Install dependencies if running on Google Colab or new virtualenv\n",
-                    "!pip install -q qiskit qiskit-aer matplotlib\n"
-                ]
+                    "!pip install -q qiskit qiskit-aer matplotlib\n",
+                ],
             },
             {
                 "cell_type": "code",
                 "execution_count": None,
                 "metadata": {},
                 "outputs": [],
-                "source": [
-                    code_to_run + "\n"
-                ]
+                "source": [code_to_run + "\n"],
             },
             {
                 "cell_type": "code",
@@ -63,28 +61,22 @@ class ExportService:
                     "\n",
                     "# Visualize histogram\n",
                     "plot_histogram(counts)\n",
-                    "plt.show()\n"
-                ]
+                    "plt.show()\n",
+                ],
             },
             {
                 "cell_type": "markdown",
                 "metadata": {},
                 "source": [
                     "### Technical & Physics Analysis\n",
-                    f"{record.explanation_by_level.technical if record.explanation_by_level else ''}\n"
-                ]
-            }
+                    f"{record.explanation_by_level.technical if record.explanation_by_level else ''}\n",
+                ],
+            },
         ]
 
         return {
             "cells": cells,
-            "metadata": {
-                "language_info": {
-                    "name": "python",
-                    "version": "3.11"
-                },
-                "orig_nbformat": 4
-            },
+            "metadata": {"language_info": {"name": "python", "version": "3.11"}, "orig_nbformat": 4},
             "nbformat": 4,
-            "nbformat_minor": 5
+            "nbformat_minor": 5,
         }

@@ -154,9 +154,7 @@ def describe_circuit(qc: QuantumCircuit) -> tuple[str, list[CircuitOperation]]:
             )
         )
 
-    header = (
-        f"Circuit with {qc.num_qubits} qubit(s) and {qc.num_clbits} classical bit(s)."
-    )
+    header = f"Circuit with {qc.num_qubits} qubit(s) and {qc.num_clbits} classical bit(s)."
     if operations:
         description = header + " " + " ".join(op.summary for op in operations)
     else:
@@ -172,8 +170,7 @@ def build_circuit_and_noise_model(code_str: str) -> tuple[QuantumCircuit, NoiseM
         raise CircuitBuildError(str(exc)) from exc
     except Exception as exc:
         raise CircuitBuildError(
-            "The local simulator could not build this circuit. "
-            f"{exc.__class__.__name__}: {exc}"
+            f"The local simulator could not build this circuit. {exc.__class__.__name__}: {exc}"
         ) from exc
 
     qc = namespace.get("qc")
@@ -190,9 +187,7 @@ def build_circuit_and_noise_model(code_str: str) -> tuple[QuantumCircuit, NoiseM
 
     raw_noise_model = namespace.get("noise_model")
     if raw_noise_model is not None and not isinstance(raw_noise_model, NoiseModel):
-        raise CircuitBuildError(
-            "If you define noise_model, it must be a Qiskit Aer NoiseModel instance."
-        )
+        raise CircuitBuildError("If you define noise_model, it must be a Qiskit Aer NoiseModel instance.")
     return qc, raw_noise_model
 
 
@@ -215,9 +210,7 @@ def _build_noise_metadata(noise_model: NoiseModel | None) -> NoiseMetadata:
     has_readout = "measure" in noise_instructions
 
     if gate_ops and has_readout:
-        summary = (
-            f"Local Aer NoiseModel active on gates ({', '.join(gate_ops)}) and measurement readout."
-        )
+        summary = f"Local Aer NoiseModel active on gates ({', '.join(gate_ops)}) and measurement readout."
     elif has_readout:
         summary = "Local Aer NoiseModel active on measurement readout."
     elif gate_ops:
@@ -258,9 +251,7 @@ class ExecutionService:
             return _failed(f"This circuit did not pass checks. {details}")
 
         if config.backend_id != SIMULATOR_ID:
-            return _failed(
-                "Hardware is not available in this version. Runs stay on the local simulator."
-            )
+            return _failed("Hardware is not available in this version. Runs stay on the local simulator.")
 
         try:
             qc, noise_model = build_circuit_and_noise_model(code_str)
@@ -269,9 +260,7 @@ class ExecutionService:
 
         measured = any(instruction.operation.name == "measure" for instruction in qc.data)
         if qc.num_clbits == 0 or not measured:
-            return _failed(
-                "Add a measurement so the simulator can count results. This run did not invent counts."
-            )
+            return _failed("Add a measurement so the simulator can count results. This run did not invent counts.")
 
         noise_meta = _build_noise_metadata(noise_model)
         description, _operations = describe_circuit(qc)
@@ -290,10 +279,7 @@ class ExecutionService:
             job = AerSimulator(**sim_kwargs).run(qc, shots=config.shots)
             counts = job.result().get_counts()
         except Exception as exc:
-            return _failed(
-                "The local simulator could not run this circuit. "
-                f"{exc.__class__.__name__}: {exc}"
-            )
+            return _failed(f"The local simulator could not run this circuit. {exc.__class__.__name__}: {exc}")
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
 
         raw_result = {str(bitstring).replace(" ", ""): int(count) for bitstring, count in counts.items()}

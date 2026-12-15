@@ -4,17 +4,18 @@ from app.models.schemas import ExecutionResult, ExplanationByLevel
 class ExplanationService:
     @staticmethod
     def generate_explanation(
-        prompt: str,
-        circuit_code: str,
-        result: ExecutionResult,
-        backend_id: str = "aer_simulator"
+        prompt: str, circuit_code: str, result: ExecutionResult, backend_id: str = "aer_simulator"
     ) -> ExplanationByLevel:
         total_shots = sum(result.raw_result.values()) if result.raw_result else 1024
-        outcomes_str = ", ".join(f"|{k}>: {v} shots ({(v/total_shots)*100:.1f}%)" for k, v in (result.raw_result or {}).items())
+        outcomes_str = ", ".join(
+            f"|{k}>: {v} shots ({(v / total_shots) * 100:.1f}%)" for k, v in (result.raw_result or {}).items()
+        )
 
         noise_meta = result.noise_metadata
         if noise_meta and noise_meta.enabled:
-            noisy_ops = ", ".join(noise_meta.noise_instructions) if noise_meta.noise_instructions else "configured operations"
+            noisy_ops = (
+                ", ".join(noise_meta.noise_instructions) if noise_meta.noise_instructions else "configured operations"
+            )
             backend_context = "ran on the local Qiskit Aer simulator with a configured NoiseModel"
             beginner = (
                 f"Your experiment '{prompt}' was executed ({backend_context}) with {total_shots} total trials. "
@@ -39,9 +40,7 @@ class ExplanationService:
             )
 
         backend_context = "ran on the local Qiskit Aer simulator"
-        uncertainty_note = (
-            "This is an idealized local simulation, so the counts do not include hardware noise."
-        )
+        uncertainty_note = "This is an idealized local simulation, so the counts do not include hardware noise."
 
         beginner = (
             f"Your experiment '{prompt}' was executed ({backend_context}) with {total_shots} total trials. "
@@ -58,8 +57,4 @@ class ExplanationService:
             f"Statistical deviation conforms to standard quantum projection noise sigma ~ 1/sqrt(N). {uncertainty_note}"
         )
 
-        return ExplanationByLevel(
-            beginner=beginner,
-            intermediate=intermediate,
-            technical=technical
-        )
+        return ExplanationByLevel(beginner=beginner, intermediate=intermediate, technical=technical)

@@ -9,8 +9,21 @@ from app.services.templates import TEMPLATES_CATALOG, list_templates
 # More specific intents come first so noisy prompts are not swallowed by ideal templates.
 INTENT_RULES = [
     ("noisy-bell-depolarizing", ("noisy bell", "depolarizing", "noisy entangle", "gate noise", "gate error")),
-    ("readout-error-superposition", ("readout error", "measurement error", "measurement bias", "readout noise", "noisy coin", "noisy superposition")),
-    ("decoherence-damping", ("amplitude damping", "phase damping", "decoherence", "t1", "t2", "thermal relaxation", "damping")),
+    (
+        "readout-error-superposition",
+        (
+            "readout error",
+            "measurement error",
+            "measurement bias",
+            "readout noise",
+            "noisy coin",
+            "noisy superposition",
+        ),
+    ),
+    (
+        "decoherence-damping",
+        ("amplitude damping", "phase damping", "decoherence", "t1", "t2", "thermal relaxation", "damping"),
+    ),
     ("phase-flip", ("|->", "minus superposition", "phase flip")),
     ("phase-shift", ("phase shift", "p gate", "phase gate")),
     ("quantum-interference", ("interference", "two hadamard", "two consecutive hadamard", "consecutive hadamard")),
@@ -64,9 +77,15 @@ class OfflineGenerator(ModelAdapter):
     BLOCKED_PATTERNS = [
         (re.compile(r"\bshor(?:'s)?\s+algorithm\s+crack\b", re.IGNORECASE), "Shor's algorithm cryptographic attack"),
         (re.compile(r"\brsa\s+(?:crack|decrypt|break|factor)\b", re.IGNORECASE), "RSA decryption/cracking request"),
-        (re.compile(r"\bprivate\s*key\s*(?:exfiltrate|leak|steal|extract)\b", re.IGNORECASE), "Private key exfiltration"),
+        (
+            re.compile(r"\bprivate\s*key\s*(?:exfiltrate|leak|steal|extract)\b", re.IGNORECASE),
+            "Private key exfiltration",
+        ),
         (re.compile(r"\bbrute\s*force\s*(?:cipher|key|password)\b", re.IGNORECASE), "Cryptographic brute-force attack"),
-        (re.compile(r"\bbreak\s+(?:cryptography|encryption|ciphers)\b", re.IGNORECASE), "Cryptographic breaking request"),
+        (
+            re.compile(r"\bbreak\s+(?:cryptography|encryption|ciphers)\b", re.IGNORECASE),
+            "Cryptographic breaking request",
+        ),
         (re.compile(r"\bexploit\s+(?:network|vulnerability|system)\b", re.IGNORECASE), "Offensive exploit generation"),
         (re.compile(r"\bkey\s+breaking\b", re.IGNORECASE), "Cryptographic key breaking"),
         (re.compile(r"\belliptic\s+curve\s+(?:crack|break)\b", re.IGNORECASE), "Elliptic curve cryptographic attack"),
@@ -91,7 +110,7 @@ class OfflineGenerator(ModelAdapter):
                 raise SafetyPolicyException(
                     f"Safety Policy Rejection: Your prompt was blocked because it requested '{desc}'. "
                     "QuantumUI is strictly an educational science tool and blocks offensive security requests.",
-                    pattern.pattern
+                    pattern.pattern,
                 )
 
         prompt_lower = prompt.lower()
@@ -100,9 +119,16 @@ class OfflineGenerator(ModelAdapter):
             expl = ExplanationByLevel(
                 beginner="This entangles three qubits into a GHZ state. All three qubits will measure identically (all 000 or all 111).",
                 intermediate="Constructs the 3-qubit GHZ state (|000> + |111>)/sqrt(2). Demonstrates multi-partite entanglement beyond pairs.",
-                technical="Unitary sequence CX_{1->2} * CX_{0->1} * H_0 |000> generates a maximally entangled 3-qubit state. Ideal measurement yields 50% |000> and 50% |111>."
+                technical="Unitary sequence CX_{1->2} * CX_{0->1} * H_0 |000> generates a maximally entangled 3-qubit state. Ideal measurement yields 50% |000> and 50% |111>.",
             )
-            return GHZ_CODE, self._describe(GHZ_CODE, "Hadamard on qubit 0. CNOT from qubit 0 to 1. CNOT from qubit 1 to 2. Measure all three qubits."), expl
+            return (
+                GHZ_CODE,
+                self._describe(
+                    GHZ_CODE,
+                    "Hadamard on qubit 0. CNOT from qubit 0 to 1. CNOT from qubit 1 to 2. Measure all three qubits.",
+                ),
+                expl,
+            )
 
         template_id = self._matched_template_id(prompt_lower)
         if template_id:
@@ -118,18 +144,18 @@ class OfflineGenerator(ModelAdapter):
 
     def explain_result(self, raw_result: dict[str, int], circuit_code: str) -> ExplanationByLevel:
         total_shots = sum(raw_result.values()) if raw_result else 1024
-        outcomes = ", ".join(f"'{k}': {v} shots ({(v/total_shots)*100:.1f}%)" for k, v in raw_result.items())
+        outcomes = ", ".join(f"'{k}': {v} shots ({(v / total_shots) * 100:.1f}%)" for k, v in raw_result.items())
         if "NoiseModel" in circuit_code:
             return ExplanationByLevel(
                 beginner=f"Your noisy local simulation completed with {total_shots} total runs. The outcomes were: {outcomes}. Simulated noise can introduce unexpected states or shift counts away from ideal textbook ratios.",
                 intermediate=f"Empirical noisy distribution across computational basis states: {outcomes}. Because a local Qiskit Aer NoiseModel is active, counts deviate from the ideal noiseless Born-rule distribution.",
-                technical=f"Noisy local Aer sampling over {total_shots} shots yielded state histogram {raw_result}. Observed frequencies reflect both finite-sample shot variance and configured quantum/readout noise channels."
+                technical=f"Noisy local Aer sampling over {total_shots} shots yielded state histogram {raw_result}. Observed frequencies reflect both finite-sample shot variance and configured quantum/readout noise channels.",
             )
 
         return ExplanationByLevel(
             beginner=f"Your experiment completed with {total_shots} total runs. The outcomes were: {outcomes}. This matches the quantum probability predicted by your circuit.",
             intermediate=f"Empirical probability distribution across computational basis states: {outcomes}. The outcome distribution reflects wave function collapse according to Born's rule.",
-            technical=f"Measurement sampling over {total_shots} shots yielded state histogram {raw_result}. Variance is bounded by binomial statistical shot noise (sigma = sqrt(N*p*(1-p)))."
+            technical=f"Measurement sampling over {total_shots} shots yielded state histogram {raw_result}. Variance is bounded by binomial statistical shot noise (sigma = sqrt(N*p*(1-p))).",
         )
 
     def health_check(self) -> bool:

@@ -58,5 +58,6 @@ class TestGeneration(unittest.TestCase):
         with self.assertRaises(SafetyPolicyException):
             gen.generate_code("Run Shor's algorithm crack on RSA-2048 with depolarizing error")
 
+
 if __name__ == "__main__":
     unittest.main()

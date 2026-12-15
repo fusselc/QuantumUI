@@ -107,5 +107,6 @@ qc.h(0)
         self.assertFalse(crypto_report.is_valid)
         self.assertFalse(crypto_report.safety_passed)
 
+
 if __name__ == "__main__":
     unittest.main()

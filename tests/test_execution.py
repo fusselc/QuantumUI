@@ -112,5 +112,6 @@ noise_model = "not a NoiseModel"
         self.assertIn("NoiseModel", result.error_message)
         self.assertIsNone(result.raw_result)
 
+
 if __name__ == "__main__":
     unittest.main()
