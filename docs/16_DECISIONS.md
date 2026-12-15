@@ -52,6 +52,7 @@ Decision: Adopt a multi-phase progressive rollout:
 - Phase 1 (MVP): Launch with 3 core foundational templates (The Coin Flipper, The Quantum Link, and The Phase Shift) plus 2 intermediate templates (Interference and Phase Flip) to satisfy the MVP standard of 5 templates.
 - Phase 2 (Learning Depth): Expand the library to 10 reviewed templates including Deutsch-Jozsa, Superdense Coding, Quantum Teleportation, Grover's Search, and VQE.
 Consequences: Allows developers and AI coding agents to focus on solidifying the foundational 3-to-5 templates in Phase 1 before scaling to complex algorithmic layouts.
+Status note (2026-12-14): Eight reviewed templates are currently shipped in `backend/app/services/templates.py`: the 5 Phase 1 foundational/intermediate templates plus 3 local Aer noise templates (depolarizing Bell state, asymmetric readout error, and amplitude/phase damping). The remaining Phase 2 algorithmic templates (Deutsch-Jozsa, Superdense Coding, Quantum Teleportation, Grover's Search, and VQE) remain open for Phase 2 completion.
 
 ### [DEC-005] Secret management for multi-tenant vs. local deployments
 
@@ -62,6 +63,22 @@ Decision: Secret management is split by deployment pattern:
 - Local/Self-Hosted Mode: Credentials (IBM API tokens, LLM API keys) can be loaded from a local `.env` file into server environment variables or memory.
 - Hosted Multi-Tenant Mode: Frontend never handles or stores raw keys in persistent storage. Users enter keys on-demand in the UI; they are transmitted via HTTPS to a server-side session-secrets store. The server returns a short-lived internal credential ID to the frontend to reference for that session.
 Consequences: Maintains zero-credential persistence on clients in multi-user settings while keeping local setup friction-free for individual developers and students.
+
+### [DEC-006] Re-baseline project phase status to outcome-based exit criteria
+
+Date: 2026-12-14
+Status: Accepted
+Context: `STATUS.md` previously reported "Phase 1, Phase 1.5, and Phase 2 complete" after landing early Phase 2 learning features (noise templates, side-by-side result comparison, code diff view, and golden-set evaluation suite). However, `05_ROADMAP.md` defines outcome-based exit criteria rather than feature checklists, and several Phase 0 and Phase 1 exit criteria were not yet satisfied: documentation contained broken cross-references and `[web:NNN]` placeholders, no formal architecture review was recorded, CI lacked secret scanning, the experiment schema lacked load-time version validation, provider/orchestration boundaries were not yet separated from `router.py`, and no beginner usability test had been executed. Additionally, "Phase 1.5" is not a roadmap phase.
+Decision: Re-baseline `STATUS.md` to track roadmap phases strictly against their exit criteria in `05_ROADMAP.md`: Phase 0 (Foundation) closing and Phase 1 (Private Simulator Lab MVP) gap-closing active across ordered units (`U0`–`U7`), while explicitly acknowledging the Phase 2 learning features already built in the repository.
+Consequences: Prevents premature phase-advancement claims and keeps contributors focused on closing foundational architecture, security, schema, and usability gates before opening Phase 3 (Connected Workspaces).
+
+### [DEC-007] Modular monolith deployment shape for local simulator lab
+
+Date: 2026-12-14
+Status: Accepted
+Context: `06_ARCHITECTURE.md` describes independent services (API Gateway, Orchestration Layer, Generation, Validation, Execution, Explanation, Experiment Store, Export, Community) communicating through well-defined contracts. Shipping separate networked microservices for local single-user or classroom installations would add operational friction and contradict the goal of a sub-10-minute local onboarding experience.
+Decision: Package QuantumUI's backend services for local and self-hosted deployments as clean, decoupled Python modules inside a single FastAPI application (`backend/app/`), while enforcing the same internal service boundaries, adapter protocols, and orchestration escalation guards defined in `06_ARCHITECTURE.md` and `09_BACKEND.md`.
+Consequences: Keeps local installation simple (`uvicorn` or `docker-compose`) while preserving clean seams so individual services can be extracted for a future multi-tenant hosted deployment without rewriting core workflows.
 
 ## Maintaining This Log
 

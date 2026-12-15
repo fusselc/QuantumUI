@@ -19,7 +19,7 @@ This document describes QuantumUI's backend services: their responsibilities, in
 
 ## Execution Backend Design
 
-The Execution Service wraps quantum backends through a provider-neutral adapter, with the first reference implementation targeting IBM's Qiskit Runtime model. That model exposes two primitives — **Sampler**, for measurement-outcome distributions, and **Estimator**, for expectation values — executable as individual jobs, sessions, or batches, against either simulators or real hardware. [web:103][web:105]
+The Execution Service wraps quantum backends through a provider-neutral adapter, with the first reference implementation targeting IBM's Qiskit Runtime model. That model exposes two primitives — **Sampler**, for measurement-outcome distributions, and **Estimator**, for expectation values — executable as individual jobs, sessions, or batches, against either simulators or real hardware.
 
 QuantumUI's adapter interface should mirror this shape so other providers can be added without changing calling code:
 
@@ -33,7 +33,7 @@ Default `backend_id` selection must favor local/cloud simulators; hardware `back
 
 ## Circuit Compilation
 
-Before execution, circuits pass through a transpilation step that adapts a logical circuit to a target backend's constraints (qubit connectivity, native gate set, optimization level). Qiskit's pass-manager-based transpiler is the reference approach: a configurable pipeline of passes that can be tuned per backend rather than a single fixed transformation. [web:108][web:109] The Execution Service should expose transpilation settings (optimization level, target backend) as inspectable metadata attached to the run record, not hidden internal state.
+Before execution, circuits pass through a transpilation step that adapts a logical circuit to a target backend's constraints (qubit connectivity, native gate set, optimization level). Qiskit's pass-manager-based transpiler is the reference approach: a configurable pipeline of passes that can be tuned per backend rather than a single fixed transformation. The Execution Service should expose transpilation settings (optimization level, target backend) as inspectable metadata attached to the run record, not hidden internal state.
 
 ## Data Model (Experiment Record)
 
@@ -72,3 +72,8 @@ Full request/response contracts belong in `13_API.md`; this section defines only
 ## Related Documents
 
 See `06_ARCHITECTURE.md` for the system-level view, `12_AI.md` for the Generation Service internals, `10_PIPELINE.md` for how code moves through CI/CD, and `13_API.md` for full API contracts.
+
+## References
+
+- IBM Qiskit Runtime Primitives (`SamplerV2` and `EstimatorV2`): https://docs.quantum.ibm.com/guides/primitives
+- Qiskit Transpiler and Pass Manager Architecture: https://docs.quantum.ibm.com/guides/transpile

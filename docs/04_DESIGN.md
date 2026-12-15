@@ -37,11 +37,11 @@ Expose information in layers:
 
 The primary workspace centers on an experiment canvas with three persistent concepts: *what I asked*, *what will run*, and *what happened*. The UI should never bury the current execution state or data-sharing state. Clear labels must show Simulator/Hardware, Draft/Validated/Running/Complete/Failed, Private/Public, and Generated/User-edited.
 
-Circuit visuals should be a teaching surface, not decoration: gates have readable names, measurement is visually distinct, and each visualization has a text alternative. Qiskit supports circuit and job-data visualizations, so QuantumUI should preserve enough structured information to render them consistently rather than relying only on screenshots. [web:90]
+Circuit visuals should be a teaching surface, not decoration: gates have readable names, measurement is visually distinct, and each visualization has a text alternative. Qiskit supports circuit and job-data visualizations, so QuantumUI should preserve enough structured information to render them consistently rather than relying only on screenshots.
 
 ## Visual Language
 
-Use a calm, high-contrast scientific-lab aesthetic: generous spacing, clear hierarchy, direct labels, and purposeful motion only for state changes. Color can reinforce meaning but never be the sole indicator; pair it with labels, icons, patterns, and accessible text. Controls must be keyboard-operable, touch-friendly, and visibly focused in line with WCAG 2.2 guidance. [web:84][web:88]
+Use a calm, high-contrast scientific-lab aesthetic: generous spacing, clear hierarchy, direct labels, and purposeful motion only for state changes. Color can reinforce meaning but never be the sole indicator; pair it with labels, icons, patterns, and accessible text. Controls must be keyboard-operable, touch-friendly, and visibly focused in line with WCAG 2.2 guidance.
 
 Avoid sci-fi clichés, unexplained Bloch-sphere imagery, and dense mathematical notation as default decoration. Visuals earn their place only when they clarify the experiment.
 
@@ -65,3 +65,8 @@ Write with curiosity and precision. Prefer “This result suggests…” over �
 - Generated code must never be visually hidden behind a paid or advanced-only mode.
 - Security warnings must be clear and calm; never display or echo credentials.
 - The UI must not present pathways for cryptographic attack, offensive cybersecurity, or key breaking.
+
+## References
+
+- Qiskit Visualization Documentation (circuit and measurement histogram data representations): https://docs.quantum.ibm.com/guides/visualize-circuits
+- W3C Web Content Accessibility Guidelines (WCAG) 2.2: https://www.w3.org/TR/WCAG22/

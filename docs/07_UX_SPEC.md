@@ -33,7 +33,7 @@ This document specifies the interaction model, user flows, states, and content r
 ### Flow 4: Sharing an Experiment
 
 1. From a saved experiment, user opens "Share this experiment."
-2. Four independent toggles are shown, each defaulting to off: Repository, Public dataset, Social post, Research/arXiv package.
+2. Four independent toggles are shown, each defaulting to off: Repository, Public dataset, Social post, Research package (draft only, Phase 6 — never auto-submitted).
 3. Selecting any toggle opens a preview of exactly what will be shared (fields, license if applicable, destination) before a final confirm action.
 4. No toggle enables another; each requires its own confirmation.
 
@@ -45,7 +45,7 @@ This document specifies the interaction model, user flows, states, and content r
 
 ## Interaction States
 
-Every experiment must expose a visible state from this set: **Draft, Validating, Ready to run, Running (Simulator), Running (Hardware), Complete, Failed, Cancelled**. State changes must be announced to assistive technology, not conveyed by color alone, consistent with WCAG guidance that information must not depend on color perception alone. [web:120]
+Every experiment must expose a visible state from this set: **Draft, Validating, Ready to run, Running (Simulator), Running (Hardware), Complete, Failed, Cancelled**. State changes must be announced to assistive technology, not conveyed by color alone, consistent with WCAG guidance that information must not depend on color perception alone.
 
 ## Error and Recovery UX
 
@@ -55,11 +55,11 @@ Every experiment must expose a visible state from this set: **Draft, Validating,
 
 ## Accessibility and Interaction Requirements
 
-- All primary actions must be reachable and operable via keyboard alone, with visible focus indicators meeting WCAG 2.2's Focus Appearance guidance (adequate size and contrast between focused and unfocused states). [web:120][web:128]
-- Interactive targets (buttons, toggles, small icons) must meet at least the WCAG 2.2 minimum target size guidance, and be spaced to avoid accidental activation. [web:120][web:95]
-- Any drag-based interaction (for example, reordering saved experiments) must have a non-drag alternative, per WCAG 2.2 guidance on dragging movements. [web:120]
-- Destructive or hardware-triggering actions must not fire on press-down; they must only trigger on release, reducing accidental activation. [web:120]
-- Authentication for account or provider connection must offer at least one method that does not rely solely on remembering a password (for example, a password manager-compatible flow or passkey). [web:120]
+- All primary actions must be reachable and operable via keyboard alone, with visible focus indicators meeting WCAG 2.2's Focus Appearance guidance (adequate size and contrast between focused and unfocused states).
+- Interactive targets (buttons, toggles, small icons) must meet at least the WCAG 2.2 minimum target size guidance, and be spaced to avoid accidental activation.
+- Any drag-based interaction (for example, reordering saved experiments) must have a non-drag alternative, per WCAG 2.2 guidance on dragging movements.
+- Destructive or hardware-triggering actions must not fire on press-down; they must only trigger on release, reducing accidental activation.
+- Authentication for account or provider connection must offer at least one method that does not rely solely on remembering a password (for example, a password manager-compatible flow or passkey).
 
 ## Content and Tone Rules
 
@@ -71,3 +71,7 @@ Every experiment must expose a visible state from this set: **Draft, Validating,
 ## Related Documents
 
 See `04_DESIGN.md` for guiding principles, `08_GUI_SPEC.md` for the visual/component specification, and `06_ARCHITECTURE.md` for the underlying states this UX reflects.
+
+## References
+
+- W3C Web Content Accessibility Guidelines (WCAG) 2.2 — Success Criteria 1.4.1 (Use of Color), 2.4.11/2.4.13 (Focus Not Obscured / Focus Appearance), 2.5.2 (Pointer Cancellation), 2.5.7 (Dragging Movements), 2.5.8 (Target Size Minimum), and 3.3.8 (Accessible Authentication): https://www.w3.org/TR/WCAG22/

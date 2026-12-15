@@ -8,8 +8,8 @@ This document covers two related pipelines: the **software delivery pipeline** (
 
 ### Stages
 
-1. **Commit and lint** — style, type checks, and static analysis run on every push (see `14_CODING_STANDARDS.md`).
-2. **Unit and integration tests** — cover Generation, Validation, Execution, Explanation, and Experiment Store logic in isolation and together (see `13_TESTING.md`).
+1. **Commit and lint** — style, type checks, and static analysis run on every push (see `15_CODING_STANDARDS.md`).
+2. **Unit and integration tests** — cover Generation, Validation, Execution, Explanation, and Experiment Store logic in isolation and together (see `14_TESTING.md`).
 3. **Security and secret scanning** — every pull request scans for committed credentials, vulnerable dependencies, and policy violations before merge.
 4. **Preview deployment** — a scoped, non-production environment for manual and automated review.
 5. **Staged rollout** — production deploys progress through canary and full-traffic stages with automatic rollback on error-rate or latency regressions.
@@ -40,7 +40,7 @@ Prompt/Template
    -> Optional Export / Sharing Pipelines
 ```
 
-Qiskit Runtime's own execution model supports running primitives as individual jobs, within a session, or as a batch, which the Execution Service should expose as selectable modes rather than a single hardcoded submission style. [web:105]
+Qiskit Runtime's own execution model supports running primitives as individual jobs, within a session, or as a batch, which the Execution Service should expose as selectable modes rather than a single hardcoded submission style.
 
 ## Optional Downstream Pipelines
 
@@ -70,4 +70,8 @@ Track, per pipeline stage: latency, failure rate, validation pass rate, hardware
 
 ## Related Documents
 
-See `06_ARCHITECTURE.md` for system structure, `09_BACKEND.md` for service contracts, `13_TESTING.md` for test strategy across these pipelines, and `20_SECURITY.md` for the threat model informing pipeline gates.
+See `06_ARCHITECTURE.md` for system structure, `09_BACKEND.md` for service contracts, `14_TESTING.md` for test strategy across these pipelines, and `20_SECURITY.md` for the threat model informing pipeline gates.
+
+## References
+
+- IBM Qiskit Runtime Execution Modes (Job, Session, Batch): https://docs.quantum.ibm.com/guides/execution-modes

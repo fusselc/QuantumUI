@@ -27,11 +27,11 @@ Handles authentication, rate limiting, request validation, and routing. It is th
 
 ### Orchestration Layer
 
-Coordinates the experiment lifecycle as a controlled workflow rather than a single large prompt: interpret request, generate candidate code, validate, request execution approval, execute, interpret results, and persist a record. This mirrors the graph-based, tool-calling orchestration pattern used in modern agent frameworks, where a controller node decides the next step and routes to specialized tool nodes rather than letting a model act unconstrained. [web:113][web:115]
+Coordinates the experiment lifecycle as a controlled workflow rather than a single large prompt: interpret request, generate candidate code, validate, request execution approval, execute, interpret results, and persist a record. This mirrors the graph-based, tool-calling orchestration pattern used in modern agent frameworks, where a controller node decides the next step and routes to specialized tool nodes rather than letting a model act unconstrained.
 
 ### Generation Service
 
-Wraps natural-language-to-Qiskit generation behind a provider-neutral interface (`AI.md` defines this in depth). It supports open-source/self-hosted models and hosted API keys interchangeably and never hardcodes a single vendor.
+Wraps natural-language-to-Qiskit generation behind a provider-neutral interface (`12_AI.md` defines this in depth). It supports open-source/self-hosted models and hosted API keys interchangeably and never hardcodes a single vendor.
 
 ### Validation Service
 
@@ -39,7 +39,7 @@ Performs static analysis, import/dependency checks, circuit-construction checks,
 
 ### Execution Service
 
-Wraps quantum backends behind a provider-neutral interface. The default path uses local or cloud simulators; hardware execution is a separate, explicitly confirmed path. IBM's Qiskit Runtime primitives model — Sampler and Estimator, executed as jobs, sessions, or batches, on simulators or real backends — is the reference execution pattern this service is designed around. [web:103][web:105]
+Wraps quantum backends behind a provider-neutral interface. The default path uses local or cloud simulators; hardware execution is a separate, explicitly confirmed path. IBM's Qiskit Runtime primitives model — Sampler and Estimator, executed as jobs, sessions, or batches, on simulators or real backends — is the reference execution pattern this service is designed around.
 
 ### Explanation Service
 
@@ -71,14 +71,18 @@ Implements consent capture, secret/PII filtering, moderation queueing, dataset s
 ## Key Architectural Boundaries
 
 - **No implicit escalation:** moving from simulator to hardware, or from private to any public state, always requires a distinct, explicit user action — enforced in the Orchestration Layer, not just the UI.
-- **Provider neutrality:** Generation Service and Execution Service are defined by interfaces, not by any single vendor SDK; IBM Qiskit Runtime is the first reference implementation, not an assumed dependency. [web:107]
+- **Provider neutrality:** Generation Service and Execution Service are defined by interfaces, not by any single vendor SDK; IBM Qiskit Runtime is the first reference implementation, not an assumed dependency.
 - **Immutable provenance:** once persisted, an experiment record's generated content and execution metadata are not silently altered; edits create a new versioned entry.
 - **Secrets isolation:** API keys and provider credentials are stored in a dedicated secrets layer, accessed only by the service that needs them, and never included in Experiment Store exports.
 
 ## Deployment Model
 
-QuantumUI supports two deployment shapes: a hosted multi-user service, and a self-hosted/local instance for individuals, classrooms, or institutions that want full data control. Both shapes share the same core service contracts so features stay consistent regardless of deployment.
+QuantumUI supports two deployment shapes: a hosted multi-user service, and a self-hosted/local instance for individuals, classrooms, or institutions that want full data control. Both shapes share the same core service contracts so features stay consistent regardless of deployment. In local/self-hosted mode (`v0.1.0`), these service boundaries are packaged as decoupled Python modules within a single FastAPI process (`DEC-007` in `16_DECISIONS.md`) while preserving strict adapter and orchestration interfaces for future service extraction.
 
 ## Related Documents
 
 Read `12_AI.md` for the Generation Service's internal design, `09_BACKEND.md` for service-level implementation details, and `10_PIPELINE.md` for how an experiment moves through CI/CD and runtime pipelines.
+
+## References
+
+- IBM Qiskit Runtime Primitives (`Sampler` and `Estimator`) and Execution Modes: https://docs.quantum.ibm.com/guides/primitives

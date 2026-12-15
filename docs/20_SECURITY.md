@@ -27,15 +27,15 @@ Primary risks include: leaked provider credentials or API keys, unauthorized pub
 
 ## Vulnerability Disclosure
 
-QuantumUI follows a coordinated disclosure process consistent with widely used industry guidance: researchers report suspected vulnerabilities privately, are given a reasonable remediation window before public disclosure, and receive acknowledgment and, where appropriate, credit. [web:144]
+QuantumUI follows a coordinated disclosure process consistent with widely used industry guidance: researchers report suspected vulnerabilities privately, are given a reasonable remediation window before public disclosure, and receive acknowledgment and, where appropriate, credit.
 
-- Report suspected vulnerabilities to the private security contact listed in the repository's security policy file, not through public issues.
+- Report suspected vulnerabilities privately following `SECURITY.md` at the repository root, not through public issues.
 - Include reproduction steps, affected component, and potential impact.
-- Maintainers aim to acknowledge reports promptly and provide a remediation timeline; public disclosure follows an agreed-upon or reasonable default window after a fix is available. [web:144]
+- Maintainers aim to acknowledge reports promptly and provide a remediation timeline; public disclosure follows an agreed-upon or reasonable default window after a fix is available.
 
 ## Secure Coding Practices
 
-Development follows established secure-coding guidance covering input validation, output encoding, authentication, session management, access control, and error handling, adapted for QuantumUI's specific services. [web:146] Security-sensitive pull requests require additional review per `19_DEVELOPMENT_WORKFLOW.md`.
+Development follows established secure-coding guidance covering input validation, output encoding, authentication, session management, access control, and error handling, adapted for QuantumUI's specific services. Security-sensitive pull requests require additional review per `19_DEVELOPMENT_WORKFLOW.md`.
 
 ## Incident Response
 
@@ -44,3 +44,8 @@ Confirmed incidents involving credential exposure, unauthorized data disclosure,
 ## Related Documents
 
 See `09_BACKEND.md` for secrets architecture, `12_AI.md` and `11_PLUGINS.md` for safety-boundary enforcement points, and `COMMUNITY.md`/`DATA_LICENSE.md` for public-data protection rules.
+
+## References
+
+- ISO/IEC 29147 — Vulnerability Disclosure & CERT Guide to Coordinated Vulnerability Disclosure: https://vuls.cert.org/confluence/display/CVD
+- OWASP Secure Coding Practices Quick Reference Guide: https://owasp.org/www-project-secure-coding-practices-quick-reference-guide/
