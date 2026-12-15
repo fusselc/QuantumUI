@@ -10,7 +10,7 @@ app = FastAPI(
     version="0.1.0",
     description="No-code, open-source quantum cloud gateway connecting natural language to real quantum computers.",
     docs_url="/docs",
-    redoc_url="/redoc"
+    redoc_url="/redoc",
 )
 
 # CORS middleware for local frontend dev
@@ -34,7 +34,7 @@ def health_check() -> dict[str, str]:
         "status": "healthy",
         "service": "QuantumUI Core Engine",
         "version": "0.1.0",
-        "default_backend": "aer_simulator"
+        "default_backend": "aer_simulator",
     }
 
 
@@ -48,6 +48,6 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
             "title": "Invalid Request Parameters",
             "status": 422,
             "detail": str(exc),
-            "instance": str(request.url)
-        }
+            "instance": str(request.url),
+        },
     )

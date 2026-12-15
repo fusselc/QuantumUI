@@ -68,13 +68,7 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(resp.status_code, 201)
         exp_id = resp.json()["experiment_id"]
 
-        exec_payload = {
-            "execution_config": {
-                "primitive_type": "Sampler",
-                "backend_id": "aer_simulator",
-                "shots": 500
-            }
-        }
+        exec_payload = {"execution_config": {"primitive_type": "Sampler", "backend_id": "aer_simulator", "shots": 500}}
         resp = self.client.post(f"/v1/experiments/{exp_id}/execute", json=exec_payload)
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
@@ -178,12 +172,7 @@ class TestAPI(unittest.TestCase):
     def test_execute_uses_editor_code(self):
         resp = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})
         exp_id = resp.json()["experiment_id"]
-        edited = (
-            "from qiskit import QuantumCircuit\n"
-            "qc = QuantumCircuit(1, 1)\n"
-            "qc.x(0)\n"
-            "qc.measure(0, 0)\n"
-        )
+        edited = "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.x(0)\nqc.measure(0, 0)\n"
         resp = self.client.post(
             f"/v1/experiments/{exp_id}/execute",
             json={
@@ -202,12 +191,7 @@ class TestAPI(unittest.TestCase):
         resp = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})
         exp_id = resp.json()["experiment_id"]
 
-        exec_payload = {
-            "execution_config": {
-                "backend_id": "ibm_sherbrooke",
-                "shots": 1024
-            }
-        }
+        exec_payload = {"execution_config": {"backend_id": "ibm_sherbrooke", "shots": 1024}}
         resp = self.client.post(f"/v1/experiments/{exp_id}/execute", json=exec_payload)
         self.assertEqual(resp.status_code, 400)
         body = resp.json()
@@ -251,6 +235,7 @@ class TestAPI(unittest.TestCase):
         providers = resp.json()
         self.assertEqual([p["id"] for p in providers], ["aer_simulator"])
         self.assertTrue(all(p["type"] == "simulator" for p in providers))
+
 
 if __name__ == "__main__":
     unittest.main()

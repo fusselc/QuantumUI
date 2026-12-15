@@ -48,12 +48,14 @@ def remember_code_version(record: ExperimentRecord, code: str, author: str) -> N
     latest = record.code_version_history[-1]["code"] if record.code_version_history else None
     if latest == code:
         return
-    record.code_version_history.append({
-        "version": len(record.code_version_history) + 1,
-        "code": code,
-        "author": author,
-        "timestamp": datetime.now(UTC).isoformat(),
-    })
+    record.code_version_history.append(
+        {
+            "version": len(record.code_version_history) + 1,
+            "code": code,
+            "author": author,
+            "timestamp": datetime.now(UTC).isoformat(),
+        }
+    )
 
 
 def _resolve_code_version(record: ExperimentRecord, code: str, fallback_author: str) -> tuple[int, str]:
@@ -90,13 +92,7 @@ def make_problem_exception(
     problem_type: str = "about:blank",
 ) -> HTTPException:
     return HTTPException(
-        status_code=status_code,
-        detail={
-            "type": problem_type,
-            "title": title,
-            "status": status_code,
-            "detail": detail
-        }
+        status_code=status_code, detail={"type": problem_type, "title": title, "status": status_code, "detail": detail}
     )
 
 
@@ -114,7 +110,7 @@ def get_single_template(template_id: str) -> Template:
         raise make_problem_exception(
             status_code=404,
             title="Template Not Found",
-            detail=f"Template '{template_id}' was not found in the catalog."
+            detail=f"Template '{template_id}' was not found in the catalog.",
         )
     return t
 
@@ -128,9 +124,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
         t = get_template(req.template_id)
         if not t:
             raise make_problem_exception(
-                status_code=404,
-                title="Template Not Found",
-                detail=f"Template '{req.template_id}' not found."
+                status_code=404, title="Template Not Found", detail=f"Template '{req.template_id}' not found."
             )
         prompt = req.prompt_text or t.prompt_text
         code = t.qiskit_code
@@ -144,7 +138,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
                 status_code=400,
                 title="Safety Policy Rejection",
                 detail=str(e),
-                problem_type="https://quantumui.org/errors/safety-policy-violation"
+                problem_type="https://quantumui.org/errors/safety-policy-violation",
             ) from e
         except UnrecognizedPromptError as e:
             raise make_problem_exception(
@@ -160,9 +154,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
             ) from e
     else:
         raise make_problem_exception(
-            status_code=400,
-            title="Invalid Request",
-            detail="Either prompt_text or template_id must be provided."
+            status_code=400, title="Invalid Request", detail="Either prompt_text or template_id must be provided."
         )
 
     val_report = validate_code(code)
@@ -175,12 +167,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
         validation_report=val_report,
         explanation_by_level=expl,
         provenance=installed_provenance(),
-        code_version_history=[{
-            "version": 1,
-            "code": code,
-            "author": "ai",
-            "timestamp": datetime.now(UTC).isoformat()
-        }]
+        code_version_history=[{"version": 1, "code": code, "author": "ai", "timestamp": datetime.now(UTC).isoformat()}],
     )
     apply_circuit_view(record, code)
     store.save(record)
@@ -197,9 +184,7 @@ def get_experiment(experiment_id: UUID) -> ExperimentRecord:
     record = store.get(experiment_id)
     if not record:
         raise make_problem_exception(
-            status_code=404,
-            title="Experiment Not Found",
-            detail=f"No experiment record found with ID {experiment_id}"
+            status_code=404, title="Experiment Not Found", detail=f"No experiment record found with ID {experiment_id}"
         )
     return record
 
@@ -333,8 +318,7 @@ def update_sharing_consent(experiment_id: UUID, req: UpdateSharingRequest) -> Ex
         raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
 
     publication_requested = any(
-        flag is True
-        for flag in (req.repository, req.dataset, req.social, req.research_package)
+        flag is True for flag in (req.repository, req.dataset, req.social, req.research_package)
     )
     if publication_requested:
         raise make_problem_exception(
@@ -358,7 +342,7 @@ def export_notebook(experiment_id: UUID) -> JSONResponse:
     notebook_data = ExportService.to_jupyter_notebook(record)
     return JSONResponse(
         content=notebook_data,
-        headers={"Content-Disposition": f"attachment; filename=quantumui_exp_{experiment_id}.ipynb"}
+        headers={"Content-Disposition": f"attachment; filename=quantumui_exp_{experiment_id}.ipynb"},
     )
 
 

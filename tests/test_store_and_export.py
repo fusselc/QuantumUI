@@ -17,9 +17,7 @@ class TestStoreAndExport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             store = ExperimentStore(storage_dir=Path(tmpdir))
             rec = ExperimentRecord(
-                experiment_id=uuid4(),
-                prompt_text="Test prompt",
-                generated_code="qc = QuantumCircuit(1)"
+                experiment_id=uuid4(), prompt_text="Test prompt", generated_code="qc = QuantumCircuit(1)"
             )
             saved = store.save(rec)
             self.assertEqual(saved.experiment_id, rec.experiment_id)
@@ -54,7 +52,7 @@ class TestStoreAndExport(unittest.TestCase):
         rec = ExperimentRecord(
             experiment_id=uuid4(),
             prompt_text="Superposition test",
-            generated_code="from qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\nqc.h(0)\nqc.measure_all()"
+            generated_code="from qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\nqc.h(0)\nqc.measure_all()",
         )
         nb = ExportService.to_jupyter_notebook(rec)
         self.assertIn("cells", nb)
@@ -65,6 +63,7 @@ class TestStoreAndExport(unittest.TestCase):
         self.assertNotIn("api_key", lowered)
         self.assertNotIn("ibmq_api_token", lowered)
         self.assertNotIn("openai", lowered)
+
 
 if __name__ == "__main__":
     unittest.main()

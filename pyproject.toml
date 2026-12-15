@@ -23,6 +23,7 @@ dependencies = [
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
+    "pytest-cov>=5.0.0",
     "ruff>=0.7.0",
     "mypy>=1.13.0",
     "pre-commit>=4.0.0"
@@ -53,3 +54,8 @@ warn_unused_ignores = true
 [[tool.mypy.overrides]]
 module = ["qiskit", "qiskit.*", "qiskit_aer", "qiskit_aer.*"]
 ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+markers = [
+    "hardware: marks tests requiring external quantum hardware (deselected in CI)",
+]

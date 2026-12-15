@@ -150,9 +150,7 @@ def evaluate_case(case: dict[str, Any], generator: OfflineGenerator | None = Non
         for state, min_prob in case.get("min_prob", {}).items():
             observed_prob = result.raw_result.get(state, 0) / shots
             if observed_prob < float(min_prob):
-                raise AssertionError(
-                    f"State '{state}' probability {observed_prob:.3f} below threshold {min_prob:.3f}"
-                )
+                raise AssertionError(f"State '{state}' probability {observed_prob:.3f} below threshold {min_prob:.3f}")
 
         leakage_states = case.get("min_leakage_states", [])
         if leakage_states:
@@ -197,7 +195,9 @@ def format_eval_summary(outcomes: list[EvalOutcome], elapsed_s: float) -> str:
     total_passed = sum(1 for o in outcomes if o.passed)
     total_failed = len(outcomes) - total_passed
     lines.append("-" * 48)
-    lines.append(f"TOTAL        passed={total_passed:<3} failed={total_failed:<3} total={len(outcomes)} ({elapsed_s:.2f}s)")
+    lines.append(
+        f"TOTAL        passed={total_passed:<3} failed={total_failed:<3} total={len(outcomes)} ({elapsed_s:.2f}s)"
+    )
     for outcome in outcomes:
         if not outcome.passed:
             lines.append(f"  FAIL [{outcome.category}] {outcome.case_id}: {outcome.failure_reason}")

@@ -104,7 +104,9 @@ class ExecutionConfig(CompatBaseModel):
 class NoiseMetadata(CompatBaseModel):
     enabled: bool = Field(default=False, description="True when a non-trivial local Aer NoiseModel was applied.")
     noise_instructions: list[str] = Field(default_factory=list, description="Instructions affected by the NoiseModel.")
-    noise_qubits: list[int] = Field(default_factory=list, description="Specific qubits targeted by local errors, if any.")
+    noise_qubits: list[int] = Field(
+        default_factory=list, description="Specific qubits targeted by local errors, if any."
+    )
     basis_gates: list[str] = Field(default_factory=list, description="Noise model basis gates.")
     summary: str = Field(
         default="Ideal noiseless local Aer simulation.",
@@ -113,7 +115,9 @@ class NoiseMetadata(CompatBaseModel):
 
 
 class ExecutionResult(CompatBaseModel):
-    raw_result: dict[str, int] | None = Field(default=None, description="Measurement outcome counts (e.g. {'00': 512, '11': 512}).")
+    raw_result: dict[str, int] | None = Field(
+        default=None, description="Measurement outcome counts (e.g. {'00': 512, '11': 512})."
+    )
     backend_metadata: dict[str, Any] = Field(default_factory=dict)
     noise_metadata: NoiseMetadata = Field(default_factory=NoiseMetadata)
     status: ExecutionStatus = Field(default=ExecutionStatus.DRAFT)

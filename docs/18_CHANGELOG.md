@@ -11,11 +11,13 @@ All notable changes to QuantumUI are documented in this file. The format is base
 - Automated golden-set Qiskit evaluation suite (`tests/evals/golden_prompts.json`, `tests/evals/runner.py`, `tests/test_golden_eval.py`) and frontend ESLint, Vitest, and axe accessibility test suite.
 - Root `SECURITY.md` vulnerability disclosure policy and Phase 0 core architecture review record (`docs/reviews/2026-12-architecture-review.md`).
 - `.pre-commit-config.yaml`, `.gitleaks.toml`, `.dockerignore`, CI `secret-scan` (`gitleaks`) and `docker-build` jobs in `.github/workflows/ci.yml`, and secrets-handling / compromised-key rotation guidance in `INSTALL.md` and `SECURITY.md`.
+- Simulator-only CI guard tests (`tests/test_ci_guards.py`), `QUANTUMUI_HARDWARE_ENABLED="false"` + `pytest -m "not hardware"` CI enforcement, `pytest-cov` baseline coverage floor (`--cov-fail-under=83`, measured `83.82%`), and `ruff format --check` in CI and pre-commit.
 
 ### Changed
 - Cleaned repository documentation placeholders and cross-references across `INSTALL.md`, `AGENTS.md`, `RELEASE_PROCESS.md`, and `/docs`.
 - Completed Phase 0 documentation consistency pass: fixed broken documentation cross-references in `06_ARCHITECTURE.md`, `10_PIPELINE.md`, and `15_CODING_STANDARDS.md` (now pointing to `12_AI.md`, `14_TESTING.md`, `15_CODING_STANDARDS.md`, and `21_FRONTEND.md`), removed 30 leftover `[web:NNN]` placeholders in favor of normative references, aligned `00_PROJECT.md`, `07_UX_SPEC.md`, `08_GUI_SPEC.md`, and `13_API.md` with private-by-default simulator scope, added `chore/` branches to `19_DEVELOPMENT_WORKFLOW.md`, updated `21_FRONTEND.md`, re-baselined `STATUS.md`, and recorded `DEC-006` and `DEC-007` in `16_DECISIONS.md`.
 - Completed Unit U1 repository hygiene: made `pyproject.toml` the canonical Python dependency source of truth (with `pre-commit>=4.0.0` in `[dev]`), trimmed root `requirements.txt` to runtime-only dependencies, removed unused `pydantic-settings` and `python-dotenv`, deleted duplicate `backend/requirements.txt` and `backend/.env.example`, updated `backend/Dockerfile`, `docker-compose.yml`, `README.md`, and `INSTALL.md` to use root configs, hardened `.gitignore` for `.env.*` (except `.env.example`), commented obviously fake placeholders in `.env.example`, and enabled stricter `ruff` (`E,F,W,I,B,UP,S`) and `mypy` (`disallow_untyped_defs`) checks.
+- Normalized Python formatting across `backend/` and `tests/` with `ruff format`, and documented the open Phase 0 in-process `exec()` sandboxing risk and Unit `U3` remediation plan in `STATUS.md`.
 
 ## [0.1.0] - 2026-10-23
 

@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  QUANTUMUI_HARDWARE_ENABLED: "false"
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -42,10 +45,14 @@ jobs:
           pip install -r requirements.txt -e ".[dev]"
       - name: Lint Backend and Tests
         run: ruff check backend tests
+      - name: Check Backend and Tests Formatting
+        run: ruff format --check backend tests
       - name: Type Check Backend
         run: mypy backend
-      - name: Run Backend Tests
-        run: pytest
+      - name: Run Simulator-Only Backend Tests with Coverage Floor
+        env:
+          QUANTUMUI_HARDWARE_ENABLED: "false"
+        run: pytest -m "not hardware" --cov=app --cov-report=term-missing --cov-fail-under=83
 
   frontend-build:
     runs-on: ubuntu-latest

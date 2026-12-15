@@ -8,14 +8,39 @@ ALLOWED_AER_SUBMODULES: set[str] = {"qiskit_aer.noise"}
 ALLOWED_AER_FROM_NAMES: set[str] = {"noise"}
 
 UNAUTHORIZED_MODULES: set[str] = {
-    "cryptography", "socket", "subprocess", "os", "sys", "requests", "urllib", "http",
-    "shutil", "importlib", "builtins", "ctypes", "pty", "platform", "pickle", "multiprocessing",
-    "threading", "asyncio", "signal", "tempfile"
+    "cryptography",
+    "socket",
+    "subprocess",
+    "os",
+    "sys",
+    "requests",
+    "urllib",
+    "http",
+    "shutil",
+    "importlib",
+    "builtins",
+    "ctypes",
+    "pty",
+    "platform",
+    "pickle",
+    "multiprocessing",
+    "threading",
+    "asyncio",
+    "signal",
+    "tempfile",
 }
 
 UNAUTHORIZED_FUNCTIONS: set[str] = {
-    "eval", "exec", "open", "compile", "getattr", "setattr", "delattr",
-    "globals", "locals", "__import__"
+    "eval",
+    "exec",
+    "open",
+    "compile",
+    "getattr",
+    "setattr",
+    "delattr",
+    "globals",
+    "locals",
+    "__import__",
 }
 
 BLOCKED_CRYPTO_PATTERNS: list[re.Pattern] = [
@@ -26,7 +51,7 @@ BLOCKED_CRYPTO_PATTERNS: list[re.Pattern] = [
     re.compile(r"\bbreak\s+(?:cryptography|encryption|ciphers)\b", re.IGNORECASE),
     re.compile(r"\bexploit\s+(?:network|vulnerability|system)\b", re.IGNORECASE),
     re.compile(r"\bkey\s+breaking\b", re.IGNORECASE),
-    re.compile(r"\belliptic\s+curve\s+(?:crack|break)\b", re.IGNORECASE)
+    re.compile(r"\belliptic\s+curve\s+(?:crack|break)\b", re.IGNORECASE),
 ]
 
 
@@ -117,9 +142,7 @@ class CodeValidator:
 
                 elif isinstance(node, ast.Attribute) and node.attr.startswith("_"):
                     imports_passed = False
-                    errors.append(
-                        f"Security Violation: Attribute '{node.attr}' is not allowed in experiment code."
-                    )
+                    errors.append(f"Security Violation: Attribute '{node.attr}' is not allowed in experiment code.")
 
         safety_passed = len(blocked_keywords) == 0 and len(unauthorized_imports) == 0
         circuit_valid = ("QuantumCircuit" in code_str) and (syntax_passed)
@@ -134,7 +157,7 @@ class CodeValidator:
             circuit_valid=circuit_valid,
             errors=errors,
             unauthorized_imports=unauthorized_imports,
-            blocked_keywords=blocked_keywords
+            blocked_keywords=blocked_keywords,
         )
 
 
