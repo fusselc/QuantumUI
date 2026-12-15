@@ -1,9 +1,13 @@
 import json
+import logging
 import os
 from pathlib import Path
-from typing import List, Optional, Dict
 from uuid import UUID
+
 from app.models.schemas import ExperimentRecord
+
+logger = logging.getLogger(__name__)
+
 
 def default_storage_dir() -> Path:
     """Private experiment files live under the checkout, not a temp directory."""
@@ -20,13 +24,13 @@ def default_storage_dir() -> Path:
 
 
 class ExperimentStore:
-    def __init__(self, storage_dir: Optional[Path] = None):
+    def __init__(self, storage_dir: Path | None = None):
         if storage_dir is None:
             self.storage_dir = default_storage_dir()
         else:
             self.storage_dir = Path(storage_dir)
         self.storage_dir.mkdir(parents=True, exist_ok=True)
-        self._memory_cache: Dict[str, ExperimentRecord] = {}
+        self._memory_cache: dict[str, ExperimentRecord] = {}
 
     def _file_path(self, experiment_id: UUID) -> Path:
         return self.storage_dir / f"{experiment_id}.json"
@@ -34,18 +38,18 @@ class ExperimentStore:
     def save(self, record: ExperimentRecord) -> ExperimentRecord:
         record_id_str = str(record.experiment_id)
         self._memory_cache[record_id_str] = record
-        
+
         filepath = self._file_path(record.experiment_id)
         temp_filepath = filepath.with_suffix(".tmp")
-        
+
         # Atomic file write
         with open(temp_filepath, "w") as f:
             f.write(record.dump_json(indent=2))
         temp_filepath.replace(filepath)
-        
+
         return record
 
-    def get(self, experiment_id: UUID) -> Optional[ExperimentRecord]:
+    def get(self, experiment_id: UUID) -> ExperimentRecord | None:
         record_id_str = str(experiment_id)
         if record_id_str in self._memory_cache:
             return self._memory_cache[record_id_str]
@@ -54,20 +58,21 @@ class ExperimentStore:
         if not filepath.exists():
             return None
 
-        with open(filepath, "r") as f:
+        with open(filepath) as f:
             data = json.load(f)
             record = ExperimentRecord.load_dict(data)
             self._memory_cache[record_id_str] = record
             return record
 
-    def list_all(self, limit: int = 50) -> List[ExperimentRecord]:
-        records: List[ExperimentRecord] = []
+    def list_all(self, limit: int = 50) -> list[ExperimentRecord]:
+        records: list[ExperimentRecord] = []
         for filepath in self.storage_dir.glob("*.json"):
             try:
-                with open(filepath, "r") as f:
+                with open(filepath) as f:
                     data = json.load(f)
                     records.append(ExperimentRecord.load_dict(data))
             except Exception:
+                logger.warning("Skipping unreadable experiment file %s", filepath.name)
                 continue
         records.sort(key=lambda r: r.created_at, reverse=True)
         return records[:limit]

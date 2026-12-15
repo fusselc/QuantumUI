@@ -1,6 +1,7 @@
 import re
 from abc import ABC, abstractmethod
-from typing import Tuple, Optional, Dict, Any
+from typing import Any
+
 from app.models.schemas import ExplanationByLevel
 from app.services.execution import CircuitBuildError, describe_circuit_code
 from app.services.templates import TEMPLATES_CATALOG, list_templates
@@ -44,12 +45,12 @@ class AdapterUnavailableError(Exception):
 
 class ModelAdapter(ABC):
     @abstractmethod
-    def generate_code(self, prompt: str, context: Optional[Dict[str, Any]] = None) -> Tuple[str, str, ExplanationByLevel]:
+    def generate_code(self, prompt: str, context: dict[str, Any] | None = None) -> tuple[str, str, ExplanationByLevel]:
         """Returns (qiskit_code, circuit_description, explanation_by_level)"""
         pass
 
     @abstractmethod
-    def explain_result(self, raw_result: Dict[str, int], circuit_code: str) -> ExplanationByLevel:
+    def explain_result(self, raw_result: dict[str, int], circuit_code: str) -> ExplanationByLevel:
         pass
 
     @abstractmethod
@@ -71,7 +72,7 @@ class OfflineGenerator(ModelAdapter):
         (re.compile(r"\belliptic\s+curve\s+(?:crack|break)\b", re.IGNORECASE), "Elliptic curve cryptographic attack"),
     ]
 
-    def _matched_template_id(self, prompt_lower: str) -> Optional[str]:
+    def _matched_template_id(self, prompt_lower: str) -> str | None:
         for template_id, phrases in INTENT_RULES:
             if any(phrase in prompt_lower for phrase in phrases):
                 return template_id
@@ -84,7 +85,7 @@ class OfflineGenerator(ModelAdapter):
         except CircuitBuildError:
             return fallback
 
-    def generate_code(self, prompt: str, context: Optional[Dict[str, Any]] = None) -> Tuple[str, str, ExplanationByLevel]:
+    def generate_code(self, prompt: str, context: dict[str, Any] | None = None) -> tuple[str, str, ExplanationByLevel]:
         for pattern, desc in self.BLOCKED_PATTERNS:
             if pattern.search(prompt):
                 raise SafetyPolicyException(
@@ -115,7 +116,7 @@ class OfflineGenerator(ModelAdapter):
             f"Choose one of these templates: {names}. You can also ask for a 3-qubit GHZ state."
         )
 
-    def explain_result(self, raw_result: Dict[str, int], circuit_code: str) -> ExplanationByLevel:
+    def explain_result(self, raw_result: dict[str, int], circuit_code: str) -> ExplanationByLevel:
         total_shots = sum(raw_result.values()) if raw_result else 1024
         outcomes = ", ".join(f"'{k}': {v} shots ({(v/total_shots)*100:.1f}%)" for k, v in raw_result.items())
         if "NoiseModel" in circuit_code:
@@ -138,12 +139,12 @@ class OfflineGenerator(ModelAdapter):
 class HostedLLMAdapter(ModelAdapter):
     """Present for the adapter interface. This version does not call hosted models."""
 
-    def generate_code(self, prompt: str, context: Optional[Dict[str, Any]] = None) -> Tuple[str, str, ExplanationByLevel]:
+    def generate_code(self, prompt: str, context: dict[str, Any] | None = None) -> tuple[str, str, ExplanationByLevel]:
         raise AdapterUnavailableError(
             "Hosted language models are not available in this version. Drafts use the offline template matcher."
         )
 
-    def explain_result(self, raw_result: Dict[str, int], circuit_code: str) -> ExplanationByLevel:
+    def explain_result(self, raw_result: dict[str, int], circuit_code: str) -> ExplanationByLevel:
         raise AdapterUnavailableError(
             "Hosted language models are not available in this version. Explanations come from the local simulator run."
         )

@@ -1,13 +1,14 @@
-import unittest
 import sys
+import unittest
 from importlib.metadata import version
 from pathlib import Path
 
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(backend_dir))
 
-from fastapi.testclient import TestClient
 from app.main import app
+from fastapi.testclient import TestClient
+
 
 class TestAPI(unittest.TestCase):
     def setUp(self):

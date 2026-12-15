@@ -1,11 +1,12 @@
-import unittest
 import sys
+import unittest
 from pathlib import Path
 
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(backend_dir))
 
 from app.services.generation import OfflineGenerator, SafetyPolicyException, UnrecognizedPromptError
+
 
 class TestGeneration(unittest.TestCase):
     def test_offline_generator_superposition(self):

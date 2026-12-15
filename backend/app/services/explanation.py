@@ -1,4 +1,5 @@
-from app.models.schemas import ExplanationByLevel, ExecutionResult
+from app.models.schemas import ExecutionResult, ExplanationByLevel
+
 
 class ExplanationService:
     @staticmethod

@@ -1,9 +1,9 @@
-from typing import Any, Dict
+from typing import Any
 from unittest.mock import patch
 
 import pytest
-
 from app.services.execution import ExecutionService
+
 from tests.evals.runner import (
     CATEGORY_ORDER,
     evaluate_case,
@@ -22,7 +22,7 @@ def test_golden_dataset_covers_all_required_categories():
 
 
 @pytest.mark.parametrize("case", GOLDEN_CASES, ids=lambda c: str(c["id"]))
-def test_golden_eval_case(case: Dict[str, Any]):
+def test_golden_eval_case(case: dict[str, Any]):
     category = str(case["category"])
     if category in ("unmatched", "refusal"):
         with patch.object(ExecutionService, "execute", wraps=ExecutionService.execute) as spy:
