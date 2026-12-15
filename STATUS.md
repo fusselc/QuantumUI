@@ -11,7 +11,7 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 
 ## What Is Built Today (v0.1.0 Baseline + Early Phase 2 Features)
 
-Phase status is tracked strictly against the outcome-based exit criteria in `docs/05_ROADMAP.md` (see `DEC-006` in `docs/16_DECISIONS.md`). Several Phase 2 learning capabilities landed early in the repository, while formal Phase 0/1 architecture, security, schema, and usability exit criteria are being closed in ordered units (`U0`–`U7`).
+Phase status is tracked strictly against the outcome-based exit criteria in `docs/05_ROADMAP.md` (see `DEC-006` in `docs/16_DECISIONS.md`). Several Phase 2 learning capabilities landed early in the repository, while formal Phase 0/1 architecture, security, schema, and usability exit criteria are being closed in ordered units (`U0`–`U8`).
 
 - Offline natural-language template matcher with 8 curated templates: 5 foundational templates (superposition, Bell entanglement, phase shift, interference, phase flip) and 3 local Aer noise templates (depolarizing Bell state, asymmetric readout error on superposition, and amplitude/phase damping decoherence). Unknown prompts fail closed in plain English.
 - AST static validation with tight import allowlisting (`qiskit`, `qiskit_aer.noise`, `math`) and cryptographic-attack/offensive-security refusal.
@@ -47,7 +47,7 @@ QuantumUI/
 │   ├── utils/lineDiff.ts           # Pure-TypeScript LCS line diff helper
 │   ├── styles/                     # WCAG 2.2 AA design tokens
 │   └── components/                 # StatusBadge, PromptBox, TemplateCard, CircuitVisualizer, CodePanel, CodeDiffPanel, ExecutionControlBar, ResultPanel, ResultComparisonPanel, SharingPanel
-├── tests/                          # Backend pytest suite (test_api, test_execution, test_generation, test_golden_eval, test_store_and_export, test_validation) + evals/ (golden_prompts.json, runner.py)
+├── tests/                          # Backend pytest suite (test_api, test_ci_guards, test_execution, test_generation, test_golden_eval, test_store_and_export, test_validation) + evals/ (golden_prompts.json, runner.py)
 └── docs/                           # Reference specs (00_PROJECT.md .. 21_FRONTEND.md) & reviews/
 ```
 
@@ -59,16 +59,21 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 - Hosted language-model API calls or external provider credentials
 - Public community dataset publishing, social media posting, or arXiv submission packaging
 
+## Open Phase 0 Risks
+
+- **In-process `exec()` circuit builder lacks process isolation, timeout caps, and symbol-level import sandboxing (`backend/app/services/execution.py`):** Today `build_circuit_and_noise_model()` runs validated Python code inside the FastAPI server worker via `exec(code_str, namespace, namespace)` with `_SAFE_BUILTINS` (22 entries) and module-prefix allowlisting (`qiskit.*`, `qiskit_aer.noise.*`, `math`), with no wall-clock/CPU/memory timeout and no process isolation. Because `qiskit.*` submodules re-export non-underscore stdlib modules and file-I/O APIs (verified: `qiskit.qasm2.os` is exposed, and `QuantumCircuit.from_qasm_file` / `qiskit.qasm2.load` read local files), user-edited code passing AST checks can currently bypass file, environment-variable, or process boundaries or hang the server process. **Tracked remediation:** Unit `U3` (`feature/execution-sandbox`).
+
 ## Active Task Queue (Phase 0 Exit & Phase 1 Gap-Closing)
 
 1. ~~**U0 (`docs/phase0-consistency`):** Resolve doc cross-reference errors, remove `[web:NNN]` placeholders, align `00_PROJECT.md`/`13_API.md` scope, add `SECURITY.md` and Phase 0 architecture review, record `DEC-006`/`DEC-007`, and re-baseline `STATUS.md`/`18_CHANGELOG.md`.~~ *(Completed)*
 2. ~~**U1 (`chore/repo-hygiene`):** Add `.pre-commit-config.yaml`, `.gitleaks.toml`, `.dockerignore`, CI `secret-scan` and `docker-build` jobs, tighten ruff/mypy checks, harden `.gitignore`, consolidate root `pyproject.toml`/`requirements.txt`, delete `backend/` duplicates, and document secrets handling.~~ *(Completed)*
-3. **U2 (`chore/ci-secret-scanning`):** Add simulator-only CI enforcement (`QUANTUMUI_HARDWARE_ENABLED=false`, `-m "not hardware"`, `tests/test_ci_guards.py`), `ruff format --check`, and pytest coverage floor.
-4. **U3 (`feature/experiment-schema-v1`):** Elevate top-level versioned `ExperimentRecord` schema (`1.1.0`), load-time migrations, derived privacy state, committed JSON Schema, and provenance completeness tests.
-5. **U4 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.
-6. **U5 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
-7. **U6 (`feature/orchestration-flow`):** Add `ExperimentOrchestrator` enforcing explicit approval and no-implicit-escalation boundaries, align `/v1/` endpoints, and remove synthetic rate-limit headers.
-8. **U7 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol (`<=10 min` exit evidence).
+3. ~~**U2 (`chore/ci-hardening`):** Normalize Python formatting with `ruff format`, add `pytest-cov` baseline floor (`83%`, measured `83.82%`), enforce `QUANTUMUI_HARDWARE_ENABLED="false"` + `pytest -m "not hardware"`, add `tests/test_ci_guards.py`, and document the Phase 0 `exec()` sandboxing risk.~~ *(Completed)*
+4. **U3 (`feature/execution-sandbox`):** Isolate circuit construction from the FastAPI server process — replace `qiskit.*` prefix imports with strict symbol-only import proxies, ban Qiskit file-I/O methods, run execution in a scrubbed-environment child worker with a pre-`exec` `sys.addaudithook` blocking file/network/process events, and enforce hard wall-clock/qubit/loop bounds.
+5. **U4 (`feature/experiment-schema-v1`):** Elevate top-level versioned `ExperimentRecord` schema (`1.1.0`), load-time migrations, derived privacy state, committed JSON Schema, and provenance completeness tests.
+6. **U5 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.
+7. **U6 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
+8. **U7 (`feature/orchestration-flow`):** Add `ExperimentOrchestrator` enforcing explicit approval and no-implicit-escalation boundaries, align `/v1/` endpoints, and remove synthetic rate-limit headers.
+9. **U8 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol (`<=10 min` exit evidence).
 
 ### Early Phase 2 Features Already In Tree
 - Noise-oriented local Aer templates (`NoiseModel` execution, telemetry, and 3-level explanations)
@@ -79,15 +84,16 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 ## Verification Commands
 
 ```bash
-# Backend tests (required today — includes golden-set evaluation suite)
-pytest
+# Backend tests (required today — simulator-only with coverage floor, includes golden-set evaluation suite)
+pytest -m "not hardware" --cov=app --cov-report=term-missing --cov-fail-under=83
 
 # Run golden-set Qiskit evaluation suite directly or print category summary
 pytest tests/test_golden_eval.py
 python tests/evals/runner.py
 
-# Backend lint & type check (enforced in CI; install dev extras via: pip install -e ".[dev]")
+# Backend lint, formatting & type check (enforced in CI; install dev extras via: pip install -e ".[dev]")
 ruff check backend tests
+ruff format --check backend tests
 mypy backend
 
 # Frontend build & type check (required today)
