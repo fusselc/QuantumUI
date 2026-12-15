@@ -17,11 +17,12 @@ from app.models.schemas import (
     ValidationReport,
 )
 from app.services.sandbox_policy import (
-    MAX_CIRCUIT_OPERATIONS,
-    MAX_SIMULATOR_QUBITS,
-    build_safe_builtins,
-    load_allowed_symbol_exports,
+    DEFAULT_BUILD_TIMEOUT_SECONDS,
 )
+from app.services.sandbox_policy import (
+    MAX_SIMULATOR_QUBITS as MAX_SIMULATOR_QUBITS,
+)
+from app.services.sandbox_runner import SandboxExecutionError, run_circuit_in_sandbox
 from app.services.validation import validate_code
 
 SIMULATOR_ID = "aer_simulator"
@@ -120,45 +121,20 @@ def describe_circuit(qc: QuantumCircuit) -> tuple[str, list[CircuitOperation]]:
     return description, operations
 
 
-def build_circuit_and_noise_model(code_str: str) -> tuple[QuantumCircuit, NoiseModel | None]:
+def build_circuit_and_noise_model(
+    code_str: str,
+    *,
+    timeout_seconds: float = DEFAULT_BUILD_TIMEOUT_SECONDS,
+) -> tuple[QuantumCircuit, NoiseModel | None]:
     report = validate_code(code_str)
     if not report.is_valid:
         details = "; ".join(report.errors) if report.errors else "The circuit did not pass safety checks."
         raise CircuitBuildError(f"This circuit did not pass checks. {details}")
 
-    include_noise = "qiskit_aer" in code_str or "NoiseModel" in code_str
-    exports = load_allowed_symbol_exports(include_noise=include_noise, max_qubits=MAX_SIMULATOR_QUBITS)
-    namespace: dict[str, Any] = {"__builtins__": build_safe_builtins(exports)}
     try:
-        exec(code_str, namespace, namespace)  # noqa: S102  # Replaced by child subprocess runner in Commit 2
-    except ImportError as exc:
+        return run_circuit_in_sandbox(code_str, timeout_seconds=timeout_seconds)
+    except SandboxExecutionError as exc:
         raise CircuitBuildError(str(exc)) from exc
-    except Exception as exc:
-        raise CircuitBuildError(
-            f"The local simulator could not build this circuit. {exc.__class__.__name__}: {exc}"
-        ) from exc
-
-    qc = namespace.get("qc")
-    if not isinstance(qc, QuantumCircuit):
-        raise CircuitBuildError(
-            "This code did not create a variable named qc that is a Qiskit QuantumCircuit. "
-            "Assign the circuit to qc, then try again."
-        )
-    if qc.num_qubits < 1 or qc.num_qubits > MAX_SIMULATOR_QUBITS:
-        raise CircuitBuildError(
-            f"Local simulator circuits must use between 1 and {MAX_SIMULATOR_QUBITS} qubits "
-            f"(this circuit uses {qc.num_qubits})."
-        )
-    if qc.size() > MAX_CIRCUIT_OPERATIONS:
-        raise CircuitBuildError(
-            f"Local simulator circuits may contain at most {MAX_CIRCUIT_OPERATIONS} operations "
-            f"(this circuit has {qc.size()})."
-        )
-
-    raw_noise_model = namespace.get("noise_model")
-    if raw_noise_model is not None and not isinstance(raw_noise_model, NoiseModel):
-        raise CircuitBuildError("If you define noise_model, it must be a Qiskit Aer NoiseModel instance.")
-    return qc, raw_noise_model
 
 
 def build_circuit(code_str: str) -> QuantumCircuit:

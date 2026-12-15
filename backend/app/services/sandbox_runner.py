@@ -1,0 +1,272 @@
+"""Parent-side subprocess runner for isolated local circuit construction.
+
+Defense-in-depth for local single-user mode only (DEC-008):
+- Spawns a short-lived `python -I` child process with a scrubbed environment (no inherited
+  app env vars or secrets).
+- Enforces a hard wall-clock timeout (5s default) on all platforms.
+- Enforces OS memory caps where supported:
+  * Windows: Win32 Job Object (`JOB_OBJECT_LIMIT_PROCESS_MEMORY = 512 MiB` + kill-on-close)
+  * Linux: `RLIMIT_AS` (post-import VmSize + 384 MiB headroom) + `RLIMIT_CPU` inside worker
+  * macOS: `RLIMIT_CPU` inside worker (Mach VM does not reliably enforce `RLIMIT_AS`)
+- Accepts only validated QPY bytes and pure-JSON NoiseModel data back from the child.
+- Hosted multi-tenant deployments require OS/container isolation (Option C in DEC-008).
+"""
+
+from __future__ import annotations
+
+import base64
+import ctypes
+import io
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from qiskit import QuantumCircuit, qpy
+from qiskit_aer.noise import NoiseModel
+
+from app.services.noise_serialization import deserialize_noise_model
+from app.services.sandbox_policy import (
+    DEFAULT_BUILD_TIMEOUT_SECONDS,
+    LINUX_MEMORY_HEADROOM_BYTES,
+    MAX_CIRCUIT_OPERATIONS,
+    MAX_SIMULATOR_QUBITS,
+    MAX_WORKER_STDOUT_BYTES,
+    WINDOWS_MEMORY_LIMIT_BYTES,
+)
+
+WORKER_PATH = Path(__file__).resolve().with_name("sandbox_worker.py")
+
+PLATFORM_LIMITS: dict[str, dict[str, str]] = {
+    "win32": {
+        "wall_clock_timeout": "5s parent Popen.communicate timeout + Job Object kill-on-close",
+        "memory_cap": "512 MiB process commit limit via Win32 Job Object (JOB_OBJECT_LIMIT_PROCESS_MEMORY)",
+        "cpu_cap": "Bounded by 5s wall-clock timeout",
+        "env_scrubbing": "Only SYSTEMROOT, WINDIR, thread caps, and Python isolation flags (-I)",
+    },
+    "linux": {
+        "wall_clock_timeout": "5s parent Popen.communicate timeout + process kill",
+        "memory_cap": "RLIMIT_AS set post-import to max(1024 MiB, VmSize + 384 MiB)",
+        "cpu_cap": "RLIMIT_CPU set to ceil(timeout_seconds)",
+        "env_scrubbing": "Only thread caps and Python isolation flags (-I); zero parent env vars inherited",
+    },
+    "darwin": {
+        "wall_clock_timeout": "5s parent Popen.communicate timeout + process kill",
+        "memory_cap": "Not OS-enforced (macOS Mach VM does not reliably enforce RLIMIT_AS)",
+        "cpu_cap": "RLIMIT_CPU set to ceil(timeout_seconds)",
+        "env_scrubbing": "Only thread caps and Python isolation flags (-I); zero parent env vars inherited",
+    },
+}
+
+
+class SandboxExecutionError(Exception):
+    """Raised when sandboxed circuit construction fails safely."""
+
+
+class SandboxTimeoutError(SandboxExecutionError):
+    """Raised when sandboxed circuit construction exceeds its wall-clock timeout."""
+
+
+def build_scrubbed_env() -> dict[str, str]:
+    """Return a minimal environment containing zero inherited app secrets or user vars."""
+    scrubbed: dict[str, str] = {
+        "OPENBLAS_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+        "RAYON_NUM_THREADS": "1",
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    if sys.platform == "win32":
+        for key in ("SYSTEMROOT", "WINDIR"):
+            value = os.environ.get(key)
+            if value:
+                scrubbed[key] = value
+    return scrubbed
+
+
+def _attach_windows_memory_job(proc: subprocess.Popen[str], memory_limit_bytes: int) -> int | None:
+    """Attach a Win32 Job Object capping child commit memory and killing on close."""
+    if sys.platform != "win32":
+        return None
+
+    from ctypes import wintypes
+
+    class _IoCounters(ctypes.Structure):
+        _fields_ = [
+            ("ReadOperationCount", ctypes.c_uint64),
+            ("WriteOperationCount", ctypes.c_uint64),
+            ("OtherOperationCount", ctypes.c_uint64),
+            ("ReadTransferCount", ctypes.c_uint64),
+            ("WriteTransferCount", ctypes.c_uint64),
+            ("OtherTransferCount", ctypes.c_uint64),
+        ]
+
+    class _BasicLimitInfo(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_int64),
+            ("PerJobUserTimeLimit", ctypes.c_int64),
+            ("LimitFlags", wintypes.DWORD),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", wintypes.DWORD),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", wintypes.DWORD),
+            ("SchedulingClass", wintypes.DWORD),
+        ]
+
+    class _ExtendedLimitInfo(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", _BasicLimitInfo),
+            ("IoInfo", _IoCounters),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    job_limit_process_memory = 0x00000100
+    job_limit_kill_on_close = 0x00002000
+    job_extended_limit_info_class = 9
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+    kernel32.SetInformationJobObject.restype = wintypes.BOOL
+    kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+    kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    job_handle = kernel32.CreateJobObjectW(None, None)
+    if not job_handle:
+        return None
+
+    info = _ExtendedLimitInfo()
+    info.BasicLimitInformation.LimitFlags = job_limit_process_memory | job_limit_kill_on_close
+    info.ProcessMemoryLimit = memory_limit_bytes
+
+    ok_set = kernel32.SetInformationJobObject(
+        job_handle,
+        job_extended_limit_info_class,
+        ctypes.byref(info),
+        ctypes.sizeof(info),
+    )
+    proc_handle = int(getattr(proc, "_handle", 0))
+    if not ok_set or not proc_handle:
+        kernel32.CloseHandle(job_handle)
+        return None
+
+    if not kernel32.AssignProcessToJobObject(job_handle, proc_handle):
+        kernel32.CloseHandle(job_handle)
+        return None
+
+    return int(job_handle)
+
+
+def _close_windows_job(job_handle: int | None) -> None:
+    if job_handle is None or sys.platform != "win32":
+        return
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle(job_handle)
+
+
+def run_circuit_in_sandbox(
+    code_str: str,
+    *,
+    timeout_seconds: float = DEFAULT_BUILD_TIMEOUT_SECONDS,
+    memory_limit_bytes: int = WINDOWS_MEMORY_LIMIT_BYTES,
+    max_qubits: int = MAX_SIMULATOR_QUBITS,
+    max_operations: int = MAX_CIRCUIT_OPERATIONS,
+) -> tuple[QuantumCircuit, NoiseModel | None]:
+    """Execute pre-validated circuit code in a scrubbed-env child process."""
+    payload = json.dumps(
+        {
+            "code": code_str,
+            "max_qubits": max_qubits,
+            "max_operations": max_operations,
+            "timeout_seconds": timeout_seconds,
+            "linux_memory_headroom_bytes": LINUX_MEMORY_HEADROOM_BYTES,
+        }
+    )
+
+    proc = subprocess.Popen(  # noqa: S603  # Fixed sys.executable + internal worker path, shell=False
+        [sys.executable, "-I", str(WORKER_PATH)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        env=build_scrubbed_env(),
+    )
+    job_handle = _attach_windows_memory_job(proc, memory_limit_bytes=memory_limit_bytes)
+
+    try:
+        try:
+            stdout, stderr = proc.communicate(input=payload, timeout=timeout_seconds)
+        except subprocess.TimeoutExpired as exc:
+            proc.kill()
+            proc.communicate()
+            raise SandboxTimeoutError(
+                f"Circuit construction timed out after {timeout_seconds:.1f}s and was terminated safely."
+            ) from exc
+    finally:
+        _close_windows_job(job_handle)
+
+    if len(stdout.encode("utf-8")) > MAX_WORKER_STDOUT_BYTES:
+        raise SandboxExecutionError("Circuit output exceeded the local sandbox size limit.")
+
+    if not stdout.strip():
+        if "MemoryError" in stderr or proc.returncode in (-9, 137):
+            raise SandboxExecutionError("Circuit construction exceeded the local sandbox memory limit.")
+        raise SandboxExecutionError(
+            "Circuit construction stopped unexpectedly in the local sandbox before returning a circuit."
+        )
+
+    try:
+        response: dict[str, Any] = json.loads(stdout)
+    except json.JSONDecodeError as exc:
+        raise SandboxExecutionError("Sandbox worker returned an invalid response payload.") from exc
+
+    if not response.get("ok"):
+        error_msg = str(response.get("error") or "Circuit construction failed in the local sandbox.")
+        raise SandboxExecutionError(error_msg)
+
+    qpy_b64 = response.get("qpy_b64")
+    if not isinstance(qpy_b64, str) or not qpy_b64:
+        raise SandboxExecutionError("Sandbox worker did not return a serialized circuit.")
+
+    try:
+        qpy_bytes = base64.b64decode(qpy_b64, validate=True)
+        circuits = qpy.load(io.BytesIO(qpy_bytes))
+    except Exception as exc:
+        raise SandboxExecutionError(f"Could not deserialize validated QPY circuit: {exc}") from exc
+
+    if not circuits or not isinstance(circuits[0], QuantumCircuit):
+        raise SandboxExecutionError("Sandbox worker returned an empty or invalid QPY circuit.")
+
+    qc = circuits[0]
+    if qc.num_qubits < 1 or qc.num_qubits > max_qubits:
+        raise SandboxExecutionError(
+            f"Local simulator circuits must use between 1 and {max_qubits} qubits (this circuit uses {qc.num_qubits})."
+        )
+    if qc.size() > max_operations:
+        raise SandboxExecutionError(
+            f"Local simulator circuits may contain at most {max_operations} operations (this circuit has {qc.size()})."
+        )
+
+    noise_model: NoiseModel | None = None
+    raw_noise = response.get("noise_model")
+    if raw_noise is not None:
+        try:
+            noise_model = deserialize_noise_model(raw_noise)
+        except Exception as exc:
+            raise SandboxExecutionError(f"Could not deserialize validated NoiseModel: {exc}") from exc
+
+    return qc, noise_model
