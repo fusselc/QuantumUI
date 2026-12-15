@@ -17,20 +17,24 @@ This document specifies the frontend implementation: stack, structure, state man
 ```
 frontend/
   src/
-    api/            Typed client functions for each backend endpoint (one module per resource)
-    components/      Reusable UI building blocks (TemplateCard, PromptBox, CircuitVisualizer,
-                      CodePanel, ExecutionControlBar, StatusBadge, ResultPanel, SharingPanel)
+    api/            Typed client functions for each backend endpoint (`client.ts`)
+    components/      Reusable UI building blocks (`TemplateCard`, `PromptBox`, `CircuitVisualizer`,
+                      `CodePanel`, `CodeDiffPanel`, `ExecutionControlBar`, `StatusBadge`,
+                      `ResultPanel`, `ResultComparisonPanel`, `SharingPanel`) and `__tests__/`
     types/           Shared TypeScript types mirroring backend schemas (`app/models/schemas.py`)
-    styles/          Design tokens and global styles
-    main.tsx         App entry point and top-level layout
-  public/            Static assets
+    utils/           Pure TypeScript utilities (`lineDiff.ts`) and `__tests__/`
+    test/            Test setup and axe-core accessibility helper (`setup.ts`, `axe.ts`)
+    styles/          Design tokens and global styles (`tokens.css`, `index.css`)
+    App.tsx          Top-level experiment container and layout
+    main.tsx         React entry point mounting `App.tsx`
   index.html
   vite.config.ts
   tsconfig.json
+  eslint.config.js
   package.json
 ```
 
-As the app grows beyond the MVP single-file prototype, split `main.tsx` into the `components/` modules listed above — each component maps directly to a section in `08_GUI_SPEC.md` and should be independently testable.
+`main.tsx` mounts `App.tsx`, which coordinates experiment state and passes props down to the independently testable component modules in `src/components/` mapping directly to `08_GUI_SPEC.md`.
 
 ## API Integration Rules
 
@@ -67,7 +71,7 @@ npm run test     # Vitest unit/component/accessibility tests
 npm run lint      # ESLint, strict TypeScript, zero warnings allowed
 ```
 
-CI (`.github/workflows/ci.yml`) runs `npm run build` on every push; lint and test scripts should be added to the same job as the frontend matures.
+CI (`.github/workflows/ci.yml`) runs `npm run lint`, `npm test`, and `npm run build` on every push and pull request.
 
 ## Related Documents
 

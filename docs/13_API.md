@@ -6,52 +6,58 @@ This document specifies QuantumUI's public API surface: resources, endpoints, ve
 
 ## Versioning
 
-The API is versioned in the URL path (for example, `/v1/experiments`), since path-based versioning remains the dominant approach for public-facing APIs and is simplest for external integrators to reason about. [web:147] Breaking changes require a new major version; additive, backward-compatible changes may ship within the same version.
+The API is versioned in the URL path (for example, `/v1/experiments`), since path-based versioning remains the dominant approach for public-facing APIs and is simplest for external integrators to reason about. Breaking changes require a new major version; additive, backward-compatible changes may ship within the same version.
 
 ## Authentication
 
-- User-facing requests use short-lived bearer tokens issued after standard account authentication.
+- **Hosted multi-tenant mode (planned):** User-facing requests use short-lived bearer tokens issued after standard account authentication.
+- **Local single-user lab (`v0.1.0`):** Runs locally on `localhost` with an anonymous local owner (`anonymous_local`) and no external provider credentials required.
 - Provider credentials (for example, an IBM Quantum API key) are stored server-side in the secrets layer defined in `09_BACKEND.md` and referenced by an internal credential ID; they are never returned in any API response.
 - Self-hosted/open-model adapters authenticate through a local service token, not a public-facing credential.
 
 ## Core Resources
 
+Status markers below distinguish endpoints active in local `v0.1.0` from endpoints scheduled in Phase 1 gap-closing (`Unit U6`) or later roadmap phases (`05_ROADMAP.md`).
+
 ### Experiments
 
 ```
-POST   /v1/experiments                     Create from prompt or template
-GET    /v1/experiments                     List (paginated, cursor-based)
-GET    /v1/experiments/{id}                Retrieve one
-POST   /v1/experiments/{id}/generate       Request or regenerate code
-POST   /v1/experiments/{id}/validate       Run static validation
-POST   /v1/experiments/{id}/execute        Submit for execution (simulator default)
-GET    /v1/experiments/{id}/status         Poll execution status
-POST   /v1/experiments/{id}/sharing        Set one sharing flag (repository/dataset/social/research)
-POST   /v1/experiments/{id}/export/notebook
-POST   /v1/experiments/{id}/export/github
+POST   /v1/experiments                     Create from prompt or template                  [active v0.1.0]
+GET    /v1/experiments                     List experiments (limit today; cursor planned)  [active v0.1.0]
+GET    /v1/experiments/{id}                Retrieve one                                    [active v0.1.0]
+POST   /v1/experiments/{id}/generate       Request or regenerate code                      [active v0.1.0]
+POST   /v1/experiments/{id}/validate       Run static validation                           [active v0.1.0]
+POST   /v1/experiments/{id}/approve        Record explicit execution approval              [scheduled Unit U6]
+POST   /v1/experiments/{id}/execute        Submit for execution (simulator default)        [active v0.1.0]
+GET    /v1/experiments/{id}/status         Poll execution status                           [scheduled Unit U6]
+POST   /v1/experiments/{id}/sharing        Set one sharing flag (repository/dataset/social/research_package) [active fail-closed guard; publishing Phase 5/6]
+POST   /v1/experiments/{id}/export/notebook Export runnable Jupyter notebook               [scheduled Unit U6; GET alias active in v0.1.0]
+POST   /v1/experiments/{id}/export/github  Commit reviewed experiment to GitHub            [planned Phase 3]
 ```
+
+> **Note (`v0.1.0`):** `GET /v1/experiments/{id}/export/colab` is currently present as a fail-closed stub explaining that Colab launch is unavailable in the local lab (download the `.ipynb` instead).
 
 ### Templates
 
 ```
-GET    /v1/templates
-GET    /v1/templates/{id}
+GET    /v1/templates                       [active v0.1.0]
+GET    /v1/templates/{id}                  [active v0.1.0]
 ```
 
 ### Providers and Backends
 
 ```
-GET    /v1/providers                       List configured execution providers
-GET    /v1/providers/{id}/backends         List available backends (simulator/hardware)
+GET    /v1/providers                       List configured execution providers             [active v0.1.0]
+GET    /v1/providers/{id}/backends         List available backends (simulator/hardware)    [scheduled Unit U6]
 ```
 
 ## Pagination
 
-List endpoints use cursor-based pagination (`?cursor=...&limit=...`) rather than offset pagination, which scales better and avoids skipped/duplicated records under concurrent writes. [web:138]
+List endpoints will use cursor-based pagination (`?cursor=...&limit=...`) rather than offset pagination, which scales better and avoids skipped/duplicated records under concurrent writes. In local `v0.1.0`, `GET /v1/experiments` accepts `?limit=...`; cursor pagination is deferred until multi-user/large-store scale requires it.
 
 ## Error Format
 
-Errors follow a structured problem format (aligned with RFC 9457 "Problem Details"): a `type`, `title`, `status`, `detail`, and an optional `instance` identifying the specific request. [web:138]
+Errors follow a structured problem format (aligned with RFC 9457 "Problem Details"): a `type`, `title`, `status`, `detail`, and an optional `instance` identifying the specific request.
 
 ```json
 {
@@ -65,16 +71,21 @@ Errors follow a structured problem format (aligned with RFC 9457 "Problem Detail
 
 ## Idempotency
 
-State-changing requests that could trigger real hardware execution (`POST /experiments/{id}/execute` with a hardware backend) must include an `Idempotency-Key` header. Repeated requests with the same key return the original result rather than submitting a duplicate job, which is essential given shared, finite hardware queue time. [web:138]
+State-changing requests that could trigger real hardware execution (`POST /v1/experiments/{id}/execute` with a hardware backend) must include an `Idempotency-Key` header. Repeated requests with the same key return the original result rather than submitting a duplicate job, which is essential given shared, finite hardware queue time.
 
 ## Rate Limiting
 
-Standard responses include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers. Hardware-execution endpoints carry stricter, separate limits from simulator and generation endpoints to protect shared provider capacity.
+In hosted multi-user deployments, standard responses include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers, with stricter limits on hardware-execution endpoints to protect shared provider capacity. Local single-user deployments do not enforce rate limits and should not emit synthetic rate-limit headers (hardcoded placeholder headers are scheduled for removal in Unit U6).
 
 ## Documentation Format
 
-The API is specified with OpenAPI 3.1, generated from source annotations so documentation cannot drift from the implemented contract. [web:140]
+The API is specified with OpenAPI 3.1, generated from source annotations so documentation cannot drift from the implemented contract.
 
 ## Related Documents
 
 See `09_BACKEND.md` for service-level responsibilities behind these endpoints and `20_SECURITY.md` for authentication and credential-handling requirements.
+
+## References
+
+- RFC 9457 — Problem Details for HTTP APIs: https://www.rfc-editor.org/rfc/rfc9457
+- OpenAPI Specification 3.1.0: https://spec.openapis.org/oas/v3.1.0

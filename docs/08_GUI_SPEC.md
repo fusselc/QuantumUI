@@ -34,7 +34,7 @@ Shows backend selector (Simulator vs. Hardware, visually and structurally separa
 
 ### Status Badge
 
-A compact, reusable component showing one of: Draft, Validating, Ready, Running (Simulator), Running (Hardware), Complete, Failed, Cancelled. Each state pairs a color with a distinct icon and text label so state is never conveyed by color alone. [web:120]
+A compact, reusable component showing one of: Draft, Validating, Ready, Running (Simulator), Running (Hardware), Complete, Failed, Cancelled. Each state pairs a color with a distinct icon and text label so state is never conveyed by color alone.
 
 ### Result Panel
 
@@ -42,20 +42,20 @@ Displays raw output (for example, measurement histogram), the plain-language exp
 
 ### Sharing Panel
 
-Four independent toggle controls (Repository, Dataset, Social, Research package), each opening its own preview before confirmation, matching Flow 4 in `07_UX_SPEC.md`.
+Four independent toggle controls (Repository, Dataset, Social, Research package — draft-only bundle, Phase 6), each opening its own preview before confirmation, matching Flow 4 in `07_UX_SPEC.md`.
 
 ## Design Tokens
 
 - **Color:** Define semantic tokens (e.g., `color-status-success`, `color-status-warning`, `color-status-hardware`) rather than raw hex values in components, so palette or contrast adjustments propagate consistently.
 - **Typography:** A single readable sans-serif family for UI text, a monospaced family for code, with a minimum body text size of 16px and scalable line height to support zoom and reflow.
-- **Contrast:** All text and meaningful icons must meet at least WCAG AA contrast ratios against their background; focus indicators must meet the WCAG 2.2 Focus Appearance contrast requirement of at least 3:1 between focused and unfocused states. [web:120][web:122]
+- **Contrast:** All text and meaningful icons must meet at least WCAG AA contrast ratios against their background; focus indicators must meet the WCAG 2.2 Focus Appearance contrast requirement of at least 3:1 between focused and unfocused states.
 
 ## Interactive Element Rules
 
-- Minimum interactive target size follows WCAG 2.2 Target Size (Minimum) guidance: at least 24x24 CSS pixels, or sufficient spacing from adjacent targets when a control cannot be made that large. [web:120][web:95]
-- Focus indicators must be at least 2px thick and clearly connected to the focused element, per WCAG 2.2 Focus Appearance. [web:120][web:128]
-- Any component supporting drag interaction (reordering, resizing) must ship a non-drag equivalent (buttons or a menu action). [web:120]
-- No component may trigger its primary action on pointer-down; activation occurs on pointer-up/release only, to prevent accidental hardware submissions or destructive actions. [web:120]
+- Minimum interactive target size follows WCAG 2.2 Target Size (Minimum) guidance: at least 24x24 CSS pixels, or sufficient spacing from adjacent targets when a control cannot be made that large.
+- Focus indicators must be at least 2px thick and clearly connected to the focused element, per WCAG 2.2 Focus Appearance.
+- Any component supporting drag interaction (reordering, resizing) must ship a non-drag equivalent (buttons or a menu action).
+- No component may trigger its primary action on pointer-down; activation occurs on pointer-up/release only, to prevent accidental hardware submissions or destructive actions.
 
 ## Responsive Behavior
 
@@ -70,3 +70,7 @@ Four independent toggle controls (Repository, Dataset, Social, Research package)
 ## Related Documents
 
 See `07_UX_SPEC.md` for flows and interaction rules this specification implements, and `04_DESIGN.md` for the underlying visual and content philosophy.
+
+## References
+
+- W3C Web Content Accessibility Guidelines (WCAG) 2.2 (Contrast, Focus Appearance, Target Size Minimum, Dragging Movements, Pointer Cancellation): https://www.w3.org/TR/WCAG22/

@@ -3,7 +3,7 @@
 ## Branching Model
 
 - `main` is always deployable and reflects the latest released or release-candidate state.
-- Feature work happens on short-lived branches named `feature/<short-description>`, `fix/<short-description>`, or `docs/<short-description>`.
+- Feature work happens on short-lived branches named `feature/<short-description>`, `fix/<short-description>`, `chore/<short-description>`, or `docs/<short-description>`.
 - No direct commits to `main`; all changes land through reviewed pull requests.
 
 ## Pull Request Requirements

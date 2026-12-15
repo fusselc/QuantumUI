@@ -22,7 +22,7 @@ Consistent, reviewable code keeps QuantumUI maintainable for both human contribu
 ### TypeScript/JavaScript (frontend)
 
 - Strict TypeScript mode enabled project-wide; reject `any` types in new code.
-- Components follow a consistent state-management pattern documented in the frontend README; no ad hoc global state.
+- Components follow a consistent state-management pattern documented in `21_FRONTEND.md`; no ad hoc global state.
 - All new UI components must have accompanying accessibility tests per `14_TESTING.md`.
 
 ## API and Data Conventions
