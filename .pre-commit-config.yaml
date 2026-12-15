@@ -13,6 +13,8 @@ repos:
     rev: v0.8.6
     hooks:
       - id: ruff
+      - id: ruff-format
+        args: ["--check"]
 
   - repo: local
     hooks:
