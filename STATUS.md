@@ -5,11 +5,13 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 ## Current Release & Phase
 
 - **Repository:** `https://github.com/fusselc/QuantumUI`
-- **Current version:** `0.1.0` (Phase 1, Phase 1.5, and Phase 2 complete)
-- **Active focus:** Phase 2 — Trust and Learning Depth complete; ready to plan Phase 3 (Connected Workspaces)
-- **Last updated:** 2026-12-09
+- **Current version:** `0.1.0` (local simulator lab)
+- **Active phase:** Phase 0 (Foundation) closing & Phase 1 (Private Simulator Lab MVP) gap-closing (`DEC-006`)
+- **Last updated:** 2026-12-14
 
-## What Is Built Today (v0.1.0 + Phase 2 Complete)
+## What Is Built Today (v0.1.0 Baseline + Early Phase 2 Features)
+
+Phase status is tracked strictly against the outcome-based exit criteria in `docs/05_ROADMAP.md` (see `DEC-006` in `docs/16_DECISIONS.md`). Several Phase 2 learning capabilities landed early in the repository, while formal Phase 0/1 architecture, security, schema, and usability exit criteria are being closed in ordered units (`U0`–`U7`).
 
 - Offline natural-language template matcher with 8 curated templates: 5 foundational templates (superposition, Bell entanglement, phase shift, interference, phase flip) and 3 local Aer noise templates (depolarizing Bell state, asymmetric readout error on superposition, and amplitude/phase damping decoherence). Unknown prompts fail closed in plain English.
 - AST static validation with tight import allowlisting (`qiskit`, `qiskit_aer.noise`, `math`) and cryptographic-attack/offensive-security refusal.
@@ -24,6 +26,7 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 QuantumUI/
 ├── AGENTS.md                       # Permanent agent rules & safety boundaries
 ├── STATUS.md                       # This file: live status & active task queue
+├── SECURITY.md                     # Private vulnerability reporting policy
 ├── IMPLEMENTATION_PLAN.md          # Phase blueprint & handover details
 ├── README.md / INSTALL.md          # Public overview & local setup
 ├── .cursor/rules/quantumui.mdc     # Cursor auto-load rule pointer
@@ -42,7 +45,7 @@ QuantumUI/
 │   ├── styles/                     # WCAG 2.2 AA design tokens
 │   └── components/                 # StatusBadge, PromptBox, TemplateCard, CircuitVisualizer, CodePanel, CodeDiffPanel, ExecutionControlBar, ResultPanel, ResultComparisonPanel, SharingPanel
 ├── tests/                          # Backend pytest suite (test_api, test_execution, test_generation, test_golden_eval, test_store_and_export, test_validation) + evals/ (golden_prompts.json, runner.py)
-└── docs/                           # Reference specs (00_PROJECT.md .. 21_FRONTEND.md)
+└── docs/                           # Reference specs (00_PROJECT.md .. 21_FRONTEND.md) & reviews/
 ```
 
 ## Explicitly Out of Scope Right Now
@@ -53,14 +56,22 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 - Hosted language-model API calls or external provider credentials
 - Public community dataset publishing, social media posting, or arXiv submission packaging
 
-## Active Task Queue (Phase 2 — Trust and Learning Depth)
+## Active Task Queue (Phase 0 Exit & Phase 1 Gap-Closing)
 
-*(Phase 1.5 prerequisites — CI & Dependabot hardening, coordinated `/frontend` dependency upgrade, and frontend ESLint + Vitest + axe tests — are complete.)*
+1. ~~**U0 (`docs/phase0-consistency`):** Resolve doc cross-reference errors, remove `[web:NNN]` placeholders, align `00_PROJECT.md`/`13_API.md` scope, add `SECURITY.md` and Phase 0 architecture review, record `DEC-006`/`DEC-007`, and re-baseline `STATUS.md`/`18_CHANGELOG.md`.~~ *(Completed)*
+2. **U1 (`chore/repo-hygiene`):** Add `.pre-commit-config.yaml`, tighten ruff/mypy checks, harden `.gitignore`, and tidy `.env.example` / duplicate config files.
+3. **U2 (`chore/ci-secret-scanning`):** Add `gitleaks` secret-scanning job, coverage floor, and simulator-only CI guards.
+4. **U3 (`feature/experiment-schema-v1`):** Elevate top-level versioned `ExperimentRecord` schema (`1.1.0`), load-time migrations, derived privacy state, committed JSON Schema, and provenance completeness tests.
+5. **U4 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.
+6. **U5 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
+7. **U6 (`feature/orchestration-flow`):** Add `ExperimentOrchestrator` enforcing explicit approval and no-implicit-escalation boundaries, align `/v1/` endpoints, and remove synthetic rate-limit headers.
+8. **U7 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol (`<=10 min` exit evidence).
 
-1. ~~**Noise-oriented local Aer templates:** Add `qiskit_aer.noise` (`NoiseModel`) execution support, tight import allowlisting, noise telemetry, noise-aware 3-level explanations, and curated noisy Bell / readout-error / decoherence templates.~~ *(Completed)*
-2. ~~**Side-by-side result comparisons:** Compare measurement histograms and telemetry across two local simulator runs (e.g., ideal vs. noisy or before/after code edits).~~ *(Completed)*
-3. ~~**"What changed?" code diff view:** Surface an accessible diff and provenance summary whenever a user edits AI-generated or template Qiskit code.~~ *(Completed)*
-4. ~~**Golden-set Qiskit evaluation suite:** Add an automated evaluation harness checking syntax, import allowlists, circuit validity, simulator execution, explanation structure, and safety/refusal policy across a curated prompt suite.~~ *(Completed)*
+### Early Phase 2 Features Already In Tree
+- Noise-oriented local Aer templates (`NoiseModel` execution, telemetry, and 3-level explanations)
+- Side-by-side result comparisons (`ResultComparisonPanel.tsx`)
+- "What changed?" code diff & provenance view (`CodeDiffPanel.tsx`, `utils/lineDiff.ts`)
+- Golden-set Qiskit evaluation suite (`tests/evals/golden_prompts.json`, `tests/evals/runner.py`, `tests/test_golden_eval.py`)
 
 ## Verification Commands
 

@@ -6,9 +6,14 @@ All notable changes to QuantumUI are documented in this file. The format is base
 
 ### Added
 - `STATUS.md` live project snapshot and `.cursor/rules/quantumui.mdc` rule pointer for AI coding agents.
+- Three local Qiskit Aer `NoiseModel` templates (depolarizing Bell state, asymmetric readout error on superposition, and amplitude/phase damping decoherence) with `qiskit_aer.noise` import allowlisting, noise telemetry, and noise-aware 3-level explanations.
+- Side-by-side local simulator run comparison panel (`ResultComparisonPanel.tsx`) and accessible "What changed?" code diff & provenance view (`CodeDiffPanel.tsx`, `utils/lineDiff.ts`).
+- Automated golden-set Qiskit evaluation suite (`tests/evals/golden_prompts.json`, `tests/evals/runner.py`, `tests/test_golden_eval.py`) and frontend ESLint, Vitest, and axe accessibility test suite.
+- Root `SECURITY.md` vulnerability disclosure policy and Phase 0 core architecture review record (`docs/reviews/2026-12-architecture-review.md`).
 
 ### Changed
 - Cleaned repository documentation placeholders and cross-references across `INSTALL.md`, `AGENTS.md`, `RELEASE_PROCESS.md`, and `/docs`.
+- Completed Phase 0 documentation consistency pass: fixed broken documentation cross-references in `06_ARCHITECTURE.md`, `10_PIPELINE.md`, and `15_CODING_STANDARDS.md` (now pointing to `12_AI.md`, `14_TESTING.md`, `15_CODING_STANDARDS.md`, and `21_FRONTEND.md`), removed 30 leftover `[web:NNN]` placeholders in favor of normative references, aligned `00_PROJECT.md`, `07_UX_SPEC.md`, `08_GUI_SPEC.md`, and `13_API.md` with private-by-default simulator scope, added `chore/` branches to `19_DEVELOPMENT_WORKFLOW.md`, updated `21_FRONTEND.md`, re-baselined `STATUS.md`, and recorded `DEC-006` and `DEC-007` in `16_DECISIONS.md`.
 
 ## [0.1.0] - 2026-10-23
 
