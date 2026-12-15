@@ -1,11 +1,9 @@
-import time
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
-from qiskit import QuantumCircuit, transpile
-from qiskit_aer import AerSimulator
+from qiskit import QuantumCircuit
 from qiskit_aer.noise import NoiseModel
 
 from app.models.schemas import (
@@ -22,7 +20,11 @@ from app.services.sandbox_policy import (
 from app.services.sandbox_policy import (
     MAX_SIMULATOR_QUBITS as MAX_SIMULATOR_QUBITS,
 )
-from app.services.sandbox_runner import SandboxExecutionError, run_circuit_in_sandbox
+from app.services.sandbox_runner import (
+    SandboxExecutionError,
+    run_circuit_in_sandbox,
+    run_simulation_in_sandbox,
+)
 from app.services.validation import validate_code
 
 SIMULATOR_ID = "aer_simulator"
@@ -199,36 +201,44 @@ class ExecutionService:
         if config.backend_id != SIMULATOR_ID:
             return _failed("Hardware is not available in this version. Runs stay on the local simulator.")
 
+        # Build, transpile-depth, and Aer simulation all run in the sandbox child
+        # (U3b Unit 3); this parent only assembles metadata from the validated result.
+        # The worker replicates the previous parent rules exactly (noisy opt level 0,
+        # seed/noise sim kwargs, original-qc run, top-level measure check).
         try:
-            qc, noise_model = build_circuit_and_noise_model(code_str)
-        except CircuitBuildError as exc:
-            return _failed(str(exc))
+            simulation = run_simulation_in_sandbox(
+                code_str,
+                shots=config.shots,
+                seed_simulator=config.seed_simulator,
+                optimization_level=config.transpiler_settings.optimization_level,
+            )
+        except SandboxExecutionError as exc:
+            message = str(exc)
+            if "unknown instruction: circuit-" in message:
+                # Direct repeat() blocks reach Aer as untranspiled circuit-*
+                # instructions (simulation intentionally runs the original qc).
+                # Translate that simulator failure into plain-English guidance;
+                # all other simulator errors keep their existing messages.
+                return _failed(
+                    "The local simulator could not run this circuit. It still contains a repeat() block, "
+                    "which the local simulator cannot run directly. Build the repeated circuit with "
+                    "compose() instead (compose the repeated base circuit into your measured circuit), "
+                    "then run it again."
+                )
+            return _failed(message)
 
-        measured = any(instruction.operation.name == "measure" for instruction in qc.data)
-        if qc.num_clbits == 0 or not measured:
+        qc = simulation.qc
+        noise_model = simulation.noise_model
+        if qc.num_clbits == 0 or not simulation.measured:
             return _failed("Add a measurement so the simulator can count results. This run did not invent counts.")
 
         noise_meta = _build_noise_metadata(noise_model)
         description, _operations = describe_circuit(qc)
-        circuit_depth = qc.depth()
-        opt_level = 0 if noise_meta.enabled else config.transpiler_settings.optimization_level
-        transpiled_depth = transpile(qc, AerSimulator(), optimization_level=opt_level).depth()
+        circuit_depth = simulation.circuit_depth
+        transpiled_depth = simulation.transpiled_depth
+        elapsed_ms = simulation.elapsed_ms
 
-        sim_kwargs: dict[str, Any] = {}
-        if noise_meta.enabled and noise_model is not None:
-            sim_kwargs["noise_model"] = noise_model
-        if config.seed_simulator is not None:
-            sim_kwargs["seed_simulator"] = config.seed_simulator
-
-        start_time = time.perf_counter()
-        try:
-            job = AerSimulator(**sim_kwargs).run(qc, shots=config.shots)
-            counts = job.result().get_counts()
-        except Exception as exc:
-            return _failed(f"The local simulator could not run this circuit. {exc.__class__.__name__}: {exc}")
-        elapsed_ms = (time.perf_counter() - start_time) * 1000.0
-
-        raw_result = {str(bitstring).replace(" ", ""): int(count) for bitstring, count in counts.items()}
+        raw_result = {str(bitstring).replace(" ", ""): int(count) for bitstring, count in simulation.counts.items()}
         now = datetime.now(UTC).isoformat()
         return ExecutionResult(
             raw_result=raw_result,
