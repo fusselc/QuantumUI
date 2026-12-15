@@ -7,7 +7,7 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 - **Repository:** `https://github.com/fusselc/QuantumUI`
 - **Current version:** `0.1.0` (local simulator lab)
 - **Active phase:** Phase 0 (Foundation) closing & Phase 1 (Private Simulator Lab MVP) gap-closing (`DEC-006`)
-- **Last updated:** 2026-12-14
+- **Last updated:** 2026-12-15
 
 ## What Is Built Today (v0.1.0 Baseline + Early Phase 2 Features)
 
@@ -35,7 +35,7 @@ QuantumUI/
 ├── .cursor/rules/quantumui.mdc     # Cursor auto-load rule pointer
 ├── .github/
 │   ├── dependabot.yml              # Weekly grouped dependency updates (pip, npm, github-actions)
-│   └── workflows/ci.yml            # CI checks (gitleaks secret-scan; backend ruff, mypy, pytest; frontend lint, test, build; docker-build)
+│   └── workflows/ci.yml            # CI checks (gitleaks secret-scan; backend ruff, mypy, pytest on ubuntu+windows matrix — 83% coverage floor ubuntu-enforced, windows report-only, matrix defined in U3b Unit 4 but not yet run on GitHub pending push approval; frontend lint, test, build; docker-build)
 ├── backend/app/
 │   ├── main.py                     # FastAPI app, CORS, RFC 9457 error handling
 │   ├── api/router.py               # /v1/templates, /v1/experiments, /v1/providers
@@ -61,7 +61,7 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 
 ## Open Phase 0 Risks
 
-- **Local-mode execution sandbox is defense-in-depth only — multi-tenant hosting requires OS/container isolation (`DEC-008`):** Unit `U3` (`feature/execution-sandbox`) eliminated in-process `exec()` in `backend/app/services/execution.py` and added closed symbol proxies, AST file-I/O/attribute bans, a scrubbed-env `python -I` subprocess with 5s timeout, Windows Job Object / Linux `RLIMIT_AS` memory caps, QPY/JSON-only return data, and a `sys.addaudithook` tripwire. Residual limitations: `sys.addaudithook` is a tripwire (not a boundary against native C/C++ extensions), macOS Mach VM does not enforce `RLIMIT_AS`, and QPY loading + Aer simulation still run in the parent process. **Gate:** Hosted multi-tenant mode MUST implement Option C (`--network=none --read-only` container or `nsjail`/`bubblewrap`) before serving untrusted multi-user traffic.
+- **Local-mode execution sandbox is defense-in-depth only — multi-tenant hosting requires OS/container isolation (`DEC-008`, amended 2026-12-15 for U3b):** Unit `U3` (`feature/execution-sandbox`) eliminated in-process `exec()` in `backend/app/services/execution.py` and added closed symbol proxies, AST file-I/O/attribute bans, a scrubbed-env `python -I` subprocess (10s shared child budget since U3b Unit 3), Windows Job Object / Linux `RLIMIT_AS` memory caps, QPY/JSON-only return data, and a `sys.addaudithook` tripwire. U3b (`fix/sandbox-hardening`, Units 1–4, local commits — not yet pushed) then moved transpile-depth + Aer simulation into the child in simulate mode (pre-tripwire priming; tripwire unchanged), added the decompose-expanded 5000-operation child gate, runner QPY decoded-length/single-circuit hardening, parent-side counts validation, and the ubuntu+windows CI matrix (defined; **not yet run on GitHub pending user push approval**). Residual limitations: `sys.addaudithook` is a tripwire (not a boundary against native C/C++ extensions); macOS Mach VM does not enforce `RLIMIT_AS` (darwin has no OS memory cap — open limitation, no macOS CI leg); QPY loading still runs in the parent in both modes (bounded by the child gate plus 10 MiB stdout/decode caps); the Ubuntu CI leg has not yet exercised Aer-in-child under `RLIMIT_AS` post-priming or cross-platform seeded 20-qubit determinism on GitHub; direct `repeat()`+measure circuits fail safely in-child (`AerError: 'unknown instruction: circuit-*'`) because simulation intentionally runs the original circuit (transpile is depth-only). **Gate:** Hosted multi-tenant mode MUST implement Option C (`--network=none --read-only` container or `nsjail`/`bubblewrap`) before serving untrusted multi-user traffic.
 
 ## Active Task Queue (Phase 0 Exit & Phase 1 Gap-Closing)
 
@@ -69,11 +69,12 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 2. ~~**U1 (`chore/repo-hygiene`):** Add `.pre-commit-config.yaml`, `.gitleaks.toml`, `.dockerignore`, CI `secret-scan` and `docker-build` jobs, tighten ruff/mypy checks, harden `.gitignore`, consolidate root `pyproject.toml`/`requirements.txt`, delete `backend/` duplicates, and document secrets handling.~~ *(Completed)*
 3. ~~**U2 (`chore/ci-hardening`):** Normalize Python formatting with `ruff format`, add `pytest-cov` baseline floor (`83%`, measured `83.82%`), enforce `QUANTUMUI_HARDWARE_ENABLED="false"` + `pytest -m "not hardware"`, add `tests/test_ci_guards.py`, and document the Phase 0 `exec()` sandboxing risk.~~ *(Completed)*
 4. ~~**U3 (`feature/execution-sandbox`):** Isolate local circuit construction in a scrubbed-env `python -I` subprocess (`sandbox_policy.py`, `sandbox_runner.py`, `sandbox_worker.py`, `noise_serialization.py`) with closed `FrozenModuleProxy` allowlisting, AST bans, early `MAX_SIMULATOR_QUBITS` guards, 5s timeout, Windows/Linux memory caps, `sys.addaudithook` tripwire, 37 adversarial & unit tests (`tests/test_execution_sandbox.py`), and `DEC-008`.~~ *(Completed)*
-5. **U4 (`feature/experiment-schema-v1`):** Elevate top-level versioned `ExperimentRecord` schema (`1.1.0`), load-time migrations, derived privacy state, committed JSON Schema, and provenance completeness tests.
-6. **U5 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.
-7. **U6 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
-8. **U7 (`feature/orchestration-flow`):** Add `ExperimentOrchestrator` enforcing explicit approval and no-implicit-escalation boundaries, align `/v1/` endpoints, and remove synthetic rate-limit headers.
-9. **U8 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol (`<=10 min` exit evidence).
+5. ~~**U3b (`fix/sandbox-hardening`):** Harden the local sandbox after U3 — pin exact seeded execution baselines (Unit 1); add the child decompose-expanded 5000-operation gate and runner QPY decoded-length/single-circuit checks (Unit 2); move transpile-depth + Aer simulation into the child in simulate mode with pre-tripwire priming, parent-side counts validation, and the 5s→10s shared timeout (Unit 3, spike-gated); define the ubuntu+windows backend CI matrix (83% floor ubuntu-only, windows report-only) and platform-limits/adversarial completion tests (Unit 4); record the verified end-state in `DEC-008` (amended 2026-12-15), `20_SECURITY.md`, this file, and `18_CHANGELOG.md` (Unit 5).~~ *(Completed locally; not yet pushed — GitHub CI matrix defined but not yet run, pending user push approval)*
+6. **U4 (`feature/experiment-schema-v1`):** Elevate top-level versioned `ExperimentRecord` schema (`1.1.0`), load-time migrations, derived privacy state, committed JSON Schema, and provenance completeness tests.
+7. **U5 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.
+8. **U6 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
+9. **U7 (`feature/orchestration-flow`):** Add `ExperimentOrchestrator` enforcing explicit approval and no-implicit-escalation boundaries, align `/v1/` endpoints, and remove synthetic rate-limit headers.
+10. **U8 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol (`<=10 min` exit evidence).
 
 ### Early Phase 2 Features Already In Tree
 - Noise-oriented local Aer templates (`NoiseModel` execution, telemetry, and 3-level explanations)

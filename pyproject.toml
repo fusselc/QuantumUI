@@ -61,8 +61,18 @@ markers = [
 ]
 
 [tool.coverage.run]
-# sandbox_worker.py executes inside an isolated `python -I` child process that parent pytest-cov
-# cannot instrument without disabling `-I` isolation; it is verified end-to-end by test_execution_sandbox.py.
+# sandbox_worker.py is intentionally omitted from coverage measurement (expanded in U3b Unit 5):
+# it executes inside an isolated `python -I` child process (scrubbed env, sys.path inserted
+# post-startup by the worker itself), which defeats coverage.py's subprocess support
+# (.pth / COVERAGE_PROCESS_START are ignored under `-I`), so parent pytest-cov cannot
+# instrument it without disabling `-I` isolation. Manually starting coverage inside the
+# child was rejected: it would slow the shared 10s child budget on every sandbox call and
+# reopen env/path surface that the scrubbed-env design (pinned by the canary-env test in
+# test_execution_sandbox.py) deliberately closes. The worker is instead verified
+# end-to-end by test_execution_sandbox.py plus the golden/execution suites, including the
+# simulate path (in-child transpile + Aer run), while remaining uncounted here. The 83%
+# coverage floor is enforced on the Ubuntu CI leg; the Windows leg measures coverage
+# report-only with no floor (U3b Unit 4 matrix).
 omit = [
     "backend/app/services/sandbox_worker.py",
 ]
