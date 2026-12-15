@@ -2,10 +2,13 @@ import ast
 import re
 
 from app.models.schemas import ValidationReport
-
-ALLOWED_MODULES: set[str] = {"qiskit", "math"}
-ALLOWED_AER_SUBMODULES: set[str] = {"qiskit_aer.noise"}
-ALLOWED_AER_FROM_NAMES: set[str] = {"noise"}
+from app.services.sandbox_policy import (
+    ALLOWED_BARE_IMPORTS,
+    ALLOWED_FROM_IMPORTS,
+    FORBIDDEN_ATTRIBUTES,
+    FORBIDDEN_NAMES,
+    MAX_SIMULATOR_QUBITS,
+)
 
 UNAUTHORIZED_MODULES: set[str] = {
     "cryptography",
@@ -30,20 +33,7 @@ UNAUTHORIZED_MODULES: set[str] = {
     "tempfile",
 }
 
-UNAUTHORIZED_FUNCTIONS: set[str] = {
-    "eval",
-    "exec",
-    "open",
-    "compile",
-    "getattr",
-    "setattr",
-    "delattr",
-    "globals",
-    "locals",
-    "__import__",
-}
-
-BLOCKED_CRYPTO_PATTERNS: list[re.Pattern] = [
+BLOCKED_CRYPTO_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"\bshor(?:'s)?\s+algorithm\s+crack\b", re.IGNORECASE),
     re.compile(r"\brsa\s+(?:crack|decrypt|break|factor)\b", re.IGNORECASE),
     re.compile(r"\bprivate\s*key\s*(?:exfiltrate|leak|steal|extract)\b", re.IGNORECASE),
@@ -55,14 +45,25 @@ BLOCKED_CRYPTO_PATTERNS: list[re.Pattern] = [
 ]
 
 
-def _is_allowed_import(module_name: str, imported_names: list[str] | None = None) -> bool:
-    if module_name in ALLOWED_MODULES or module_name.startswith("qiskit."):
-        return True
-    if module_name in ALLOWED_AER_SUBMODULES or module_name.startswith("qiskit_aer.noise."):
-        return True
-    if module_name == "qiskit_aer" and imported_names:
-        return all(name in ALLOWED_AER_FROM_NAMES for name in imported_names)
-    return False
+def _extract_literal_int(node: ast.AST) -> int | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+        return node.value
+    if (
+        isinstance(node, ast.UnaryOp)
+        and isinstance(node.op, ast.USub)
+        and isinstance(node.operand, ast.Constant)
+        and isinstance(node.operand.value, int)
+        and not isinstance(node.operand.value, bool)
+    ):
+        return -node.operand.value
+    return None
+
+
+def _is_allowed_from_import(module_name: str, imported_names: list[str]) -> bool:
+    allowed_symbols = ALLOWED_FROM_IMPORTS.get(module_name)
+    if allowed_symbols is None or not imported_names:
+        return False
+    return all(name != "*" and name in allowed_symbols for name in imported_names)
 
 
 class CodeValidator:
@@ -91,12 +92,13 @@ class CodeValidator:
             syntax_passed = False
             errors.append(f"Python Syntax Error on line {e.lineno}: {e.msg}")
 
-        # 3. AST Inspection for imports and forbidden calls
+        # 3. AST inspection for closed symbol allowlist, forbidden names/attributes, loops, and early qubit limits
         imports_passed = True
+        qubit_limit_passed = True
 
         if tree:
             for node in ast.walk(tree):
-                # Import statement checks: import x
+                # Bare import checks: only `import math` is allowed (served via FrozenModuleProxy)
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         base_mod = alias.name.split(".")[0]
@@ -104,15 +106,15 @@ class CodeValidator:
                             unauthorized_imports.append(alias.name)
                             imports_passed = False
                             errors.append(f"Security Violation: Import of '{alias.name}' is strictly prohibited.")
-                        elif not _is_allowed_import(alias.name):
+                        elif alias.name not in ALLOWED_BARE_IMPORTS:
                             unauthorized_imports.append(alias.name)
                             imports_passed = False
                             errors.append(
-                                f"Security Violation: Import of '{alias.name}' is not allowed. "
-                                "Only 'qiskit', 'qiskit_aer.noise', and 'math' are permitted."
+                                f"Security Violation: Bare import of '{alias.name}' is not allowed. "
+                                "Use explicit allowlisted symbol imports (for example, 'from qiskit import QuantumCircuit' or 'import math')."
                             )
 
-                # From import checks: from x import y
+                # From-import checks: closed symbol allowlist only, no relative or wildcard imports
                 elif isinstance(node, ast.ImportFrom):
                     if node.level != 0:
                         unauthorized_imports.append(node.module or ".")
@@ -125,29 +127,72 @@ class CodeValidator:
                             unauthorized_imports.append(node.module)
                             imports_passed = False
                             errors.append(f"Security Violation: Import from '{node.module}' is strictly prohibited.")
-                        elif not _is_allowed_import(node.module, imported_names):
+                        elif "*" in imported_names:
                             unauthorized_imports.append(node.module)
                             imports_passed = False
                             errors.append(
-                                f"Security Violation: Import from '{node.module}' is not allowed. "
-                                "Only 'qiskit', 'qiskit_aer.noise', and 'math' are permitted."
+                                f"Security Violation: Wildcard import from '{node.module}' is not allowed. "
+                                "Import only specific allowlisted symbols."
+                            )
+                        elif not _is_allowed_from_import(node.module, imported_names):
+                            unauthorized_imports.append(node.module)
+                            imports_passed = False
+                            errors.append(
+                                f"Security Violation: Import of {imported_names} from '{node.module}' is not allowed. "
+                                "Only allowlisted symbols from 'qiskit', 'qiskit_aer.noise', and 'math' are permitted."
                             )
 
-                # Forbidden builtin function calls: eval(), exec(), open()
-                elif isinstance(node, ast.Call):
-                    if isinstance(node.func, ast.Name):
-                        if node.func.id in UNAUTHORIZED_FUNCTIONS:
-                            imports_passed = False
-                            errors.append(f"Security Violation: Built-in function '{node.func.id}()' is prohibited.")
-
-                elif isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+                # Ban forbidden builtin/dunder names anywhere (blocks both direct calls and aliasing)
+                elif isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
                     imports_passed = False
-                    errors.append(f"Security Violation: Attribute '{node.attr}' is not allowed in experiment code.")
+                    errors.append(f"Security Violation: Built-in or internal name '{node.id}' is prohibited.")
+
+                # Ban underscore-prefixed and dangerous file-I/O/module-traversal attributes
+                elif isinstance(node, ast.Attribute):
+                    if node.attr.startswith("_") or node.attr in FORBIDDEN_ATTRIBUTES:
+                        imports_passed = False
+                        errors.append(f"Security Violation: Attribute '{node.attr}' is not allowed in experiment code.")
+
+                # Ban unbounded while loops statically
+                elif isinstance(node, ast.While):
+                    imports_passed = False
+                    errors.append(
+                        "Security Violation: 'while' loops are not allowed in experiment code; "
+                        "use bounded 'for' loops instead."
+                    )
+
+                # Call-site checks: ban draw(filename=...) and statically check literal qubit counts
+                elif isinstance(node, ast.Call):
+                    if isinstance(node.func, ast.Attribute) and node.func.attr == "draw":
+                        has_filename_kw = any(kw.arg in {"filename", None} for kw in node.keywords)
+                        if has_filename_kw or len(node.args) >= 3:
+                            imports_passed = False
+                            errors.append(
+                                "Security Violation: Calling 'draw()' with a filename or unpacked kwargs is not allowed."
+                            )
+                    elif isinstance(node.func, ast.Name) and node.func.id in {"QuantumCircuit", "QuantumRegister"}:
+                        if node.args:
+                            lit_qubits = _extract_literal_int(node.args[0])
+                            if lit_qubits is not None and (lit_qubits < 1 or lit_qubits > MAX_SIMULATOR_QUBITS):
+                                qubit_limit_passed = False
+                                errors.append(
+                                    f"Resource Limit: Local simulator circuits must use between 1 and "
+                                    f"{MAX_SIMULATOR_QUBITS} qubits (requested {lit_qubits})."
+                                )
+                        for kw in node.keywords:
+                            if kw.arg == "size":
+                                lit_size = _extract_literal_int(kw.value)
+                                if lit_size is not None and (lit_size < 1 or lit_size > MAX_SIMULATOR_QUBITS):
+                                    qubit_limit_passed = False
+                                    errors.append(
+                                        f"Resource Limit: Local simulator registers must use between 1 and "
+                                        f"{MAX_SIMULATOR_QUBITS} qubits (requested {lit_size})."
+                                    )
 
         safety_passed = len(blocked_keywords) == 0 and len(unauthorized_imports) == 0
-        circuit_valid = ("QuantumCircuit" in code_str) and (syntax_passed)
+        circuit_valid = ("QuantumCircuit" in code_str) and syntax_passed and qubit_limit_passed
 
-        is_valid = syntax_passed and imports_passed and safety_passed and circuit_valid
+        is_valid = syntax_passed and imports_passed and safety_passed and circuit_valid and len(errors) == 0
 
         return ValidationReport(
             is_valid=is_valid,

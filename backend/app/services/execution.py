@@ -1,5 +1,5 @@
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
@@ -16,10 +16,15 @@ from app.models.schemas import (
     NoiseMetadata,
     ValidationReport,
 )
+from app.services.sandbox_policy import (
+    MAX_CIRCUIT_OPERATIONS,
+    MAX_SIMULATOR_QUBITS,
+    build_safe_builtins,
+    load_allowed_symbol_exports,
+)
 from app.services.validation import validate_code
 
 SIMULATOR_ID = "aer_simulator"
-MAX_SIMULATOR_QUBITS = 20
 
 GATE_LABELS = {
     "h": "Hadamard",
@@ -52,53 +57,6 @@ def package_version(distribution: str) -> str:
         return version(distribution)
     except PackageNotFoundError:
         return "unknown"
-
-
-def _restricted_import(
-    name: str,
-    globals: Mapping[str, Any] | None = None,
-    locals: Mapping[str, Any] | None = None,
-    fromlist: Sequence[str] = (),
-    level: int = 0,
-) -> Any:
-    if level != 0:
-        raise ImportError("Relative imports are not allowed in experiment code.")
-    allowed = (
-        name in {"qiskit", "math", "qiskit_aer.noise"}
-        or name.startswith("qiskit.")
-        or name.startswith("qiskit_aer.noise.")
-        or (name == "qiskit_aer" and bool(fromlist) and set(fromlist) <= {"noise"})
-    )
-    if not allowed:
-        raise ImportError(
-            f"This lab only allows importing 'qiskit', 'qiskit_aer.noise', and 'math'. Import of '{name}' is not allowed."
-        )
-    return __import__(name, globals, locals, fromlist, level)
-
-
-_SAFE_BUILTINS = {
-    "None": None,
-    "True": True,
-    "False": False,
-    "abs": abs,
-    "min": min,
-    "max": max,
-    "round": round,
-    "len": len,
-    "range": range,
-    "enumerate": enumerate,
-    "zip": zip,
-    "list": list,
-    "tuple": tuple,
-    "dict": dict,
-    "int": int,
-    "float": float,
-    "str": str,
-    "bool": bool,
-    "sum": sum,
-    "pow": pow,
-    "__import__": _restricted_import,
-}
 
 
 def _format_parameter(param: Any) -> str:
@@ -163,9 +121,16 @@ def describe_circuit(qc: QuantumCircuit) -> tuple[str, list[CircuitOperation]]:
 
 
 def build_circuit_and_noise_model(code_str: str) -> tuple[QuantumCircuit, NoiseModel | None]:
-    namespace: dict[str, Any] = {"__builtins__": _SAFE_BUILTINS}
+    report = validate_code(code_str)
+    if not report.is_valid:
+        details = "; ".join(report.errors) if report.errors else "The circuit did not pass safety checks."
+        raise CircuitBuildError(f"This circuit did not pass checks. {details}")
+
+    include_noise = "qiskit_aer" in code_str or "NoiseModel" in code_str
+    exports = load_allowed_symbol_exports(include_noise=include_noise, max_qubits=MAX_SIMULATOR_QUBITS)
+    namespace: dict[str, Any] = {"__builtins__": build_safe_builtins(exports)}
     try:
-        exec(code_str, namespace, namespace)  # noqa: S102  # Restricted AST-validated namespace with _SAFE_BUILTINS only
+        exec(code_str, namespace, namespace)  # noqa: S102  # Replaced by child subprocess runner in Commit 2
     except ImportError as exc:
         raise CircuitBuildError(str(exc)) from exc
     except Exception as exc:
@@ -183,6 +148,11 @@ def build_circuit_and_noise_model(code_str: str) -> tuple[QuantumCircuit, NoiseM
         raise CircuitBuildError(
             f"Local simulator circuits must use between 1 and {MAX_SIMULATOR_QUBITS} qubits "
             f"(this circuit uses {qc.num_qubits})."
+        )
+    if qc.size() > MAX_CIRCUIT_OPERATIONS:
+        raise CircuitBuildError(
+            f"Local simulator circuits may contain at most {MAX_CIRCUIT_OPERATIONS} operations "
+            f"(this circuit has {qc.size()})."
         )
 
     raw_noise_model = namespace.get("noise_model")
