@@ -1,6 +1,6 @@
-import unittest
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 from uuid import uuid4
 
@@ -8,8 +8,9 @@ backend_dir = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(backend_dir))
 
 from app.models.schemas import ExperimentRecord
-from app.services.store import ExperimentStore
 from app.services.export import ExportService
+from app.services.store import ExperimentStore
+
 
 class TestStoreAndExport(unittest.TestCase):
     def test_store_crud(self):
@@ -36,6 +37,7 @@ class TestStoreAndExport(unittest.TestCase):
 
     def test_default_storage_is_checkout_data(self):
         import os
+
         from app.services.store import default_storage_dir
 
         previous = os.environ.pop("QUANTUMUI_DATA_DIR", None)

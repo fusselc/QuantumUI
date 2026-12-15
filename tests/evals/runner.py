@@ -5,7 +5,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 BACKEND_DIR = REPO_ROOT / "backend"
@@ -34,11 +34,11 @@ class EvalOutcome:
     category: str
     passed: bool
     duration_ms: float
-    failure_reason: Optional[str] = None
+    failure_reason: str | None = None
 
 
-def load_golden_cases(path: Path = GOLDEN_PROMPTS_PATH) -> List[Dict[str, Any]]:
-    with open(path, "r", encoding="utf-8") as handle:
+def load_golden_cases(path: Path = GOLDEN_PROMPTS_PATH) -> list[dict[str, Any]]:
+    with open(path, encoding="utf-8") as handle:
         return json.load(handle)
 
 
@@ -48,7 +48,7 @@ def _expected_code_for_template(template_id: str) -> str:
     return TEMPLATES_CATALOG[template_id].qiskit_code
 
 
-def evaluate_case(case: Dict[str, Any], generator: Optional[OfflineGenerator] = None) -> EvalOutcome:
+def evaluate_case(case: dict[str, Any], generator: OfflineGenerator | None = None) -> EvalOutcome:
     gen = generator or OfflineGenerator()
     case_id = str(case["id"])
     category = str(case["category"])
@@ -177,8 +177,8 @@ def evaluate_case(case: Dict[str, Any], generator: Optional[OfflineGenerator] = 
 
 
 def run_golden_eval_suite(
-    cases: Optional[List[Dict[str, Any]]] = None,
-) -> Tuple[List[EvalOutcome], float]:
+    cases: list[dict[str, Any]] | None = None,
+) -> tuple[list[EvalOutcome], float]:
     eval_cases = cases if cases is not None else load_golden_cases()
     generator = OfflineGenerator()
     suite_start = time.perf_counter()
@@ -187,7 +187,7 @@ def run_golden_eval_suite(
     return outcomes, elapsed_s
 
 
-def format_eval_summary(outcomes: List[EvalOutcome], elapsed_s: float) -> str:
+def format_eval_summary(outcomes: list[EvalOutcome], elapsed_s: float) -> str:
     lines = ["QuantumUI Golden-Set Qiskit Evaluation Summary", "-" * 48]
     for category in CATEGORY_ORDER:
         cat_outcomes = [o for o in outcomes if o.category == category]

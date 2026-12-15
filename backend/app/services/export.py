@@ -1,9 +1,11 @@
-from typing import Dict, Any
+from typing import Any
+
 from app.models.schemas import ExperimentRecord
+
 
 class ExportService:
     @staticmethod
-    def to_jupyter_notebook(record: ExperimentRecord) -> Dict[str, Any]:
+    def to_jupyter_notebook(record: ExperimentRecord) -> dict[str, Any]:
         """Generates clean Jupyter Notebook (.ipynb) JSON structure."""
         code_to_run = record.user_edited_code or record.generated_code
         shots = record.execution_config.shots

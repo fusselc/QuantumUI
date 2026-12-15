@@ -1,7 +1,7 @@
-from typing import Dict, List, Optional
-from app.models.schemas import Template, ExplanationByLevel, DifficultyLevel
 
-TEMPLATES_CATALOG: Dict[str, Template] = {
+from app.models.schemas import DifficultyLevel, ExplanationByLevel, Template
+
+TEMPLATES_CATALOG: dict[str, Template] = {
     "coin-flipper": Template(
         template_id="coin-flipper",
         name="The Quantum Coin Flipper",
@@ -237,8 +237,8 @@ TEMPLATES_CATALOG: Dict[str, Template] = {
     )
 }
 
-def get_template(template_id: str) -> Optional[Template]:
+def get_template(template_id: str) -> Template | None:
     return TEMPLATES_CATALOG.get(template_id)
 
-def list_templates() -> List[Template]:
+def list_templates() -> list[Template]:
     return list(TEMPLATES_CATALOG.values())

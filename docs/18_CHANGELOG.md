@@ -10,10 +10,12 @@ All notable changes to QuantumUI are documented in this file. The format is base
 - Side-by-side local simulator run comparison panel (`ResultComparisonPanel.tsx`) and accessible "What changed?" code diff & provenance view (`CodeDiffPanel.tsx`, `utils/lineDiff.ts`).
 - Automated golden-set Qiskit evaluation suite (`tests/evals/golden_prompts.json`, `tests/evals/runner.py`, `tests/test_golden_eval.py`) and frontend ESLint, Vitest, and axe accessibility test suite.
 - Root `SECURITY.md` vulnerability disclosure policy and Phase 0 core architecture review record (`docs/reviews/2026-12-architecture-review.md`).
+- `.pre-commit-config.yaml`, `.gitleaks.toml`, `.dockerignore`, CI `secret-scan` (`gitleaks`) and `docker-build` jobs in `.github/workflows/ci.yml`, and secrets-handling / compromised-key rotation guidance in `INSTALL.md` and `SECURITY.md`.
 
 ### Changed
 - Cleaned repository documentation placeholders and cross-references across `INSTALL.md`, `AGENTS.md`, `RELEASE_PROCESS.md`, and `/docs`.
 - Completed Phase 0 documentation consistency pass: fixed broken documentation cross-references in `06_ARCHITECTURE.md`, `10_PIPELINE.md`, and `15_CODING_STANDARDS.md` (now pointing to `12_AI.md`, `14_TESTING.md`, `15_CODING_STANDARDS.md`, and `21_FRONTEND.md`), removed 30 leftover `[web:NNN]` placeholders in favor of normative references, aligned `00_PROJECT.md`, `07_UX_SPEC.md`, `08_GUI_SPEC.md`, and `13_API.md` with private-by-default simulator scope, added `chore/` branches to `19_DEVELOPMENT_WORKFLOW.md`, updated `21_FRONTEND.md`, re-baselined `STATUS.md`, and recorded `DEC-006` and `DEC-007` in `16_DECISIONS.md`.
+- Completed Unit U1 repository hygiene: made `pyproject.toml` the canonical Python dependency source of truth (with `pre-commit>=4.0.0` in `[dev]`), trimmed root `requirements.txt` to runtime-only dependencies, removed unused `pydantic-settings` and `python-dotenv`, deleted duplicate `backend/requirements.txt` and `backend/.env.example`, updated `backend/Dockerfile`, `docker-compose.yml`, `README.md`, and `INSTALL.md` to use root configs, hardened `.gitignore` for `.env.*` (except `.env.example`), commented obviously fake placeholders in `.env.example`, and enabled stricter `ruff` (`E,F,W,I,B,UP,S`) and `mypy` (`disallow_untyped_defs`) checks.
 
 ## [0.1.0] - 2026-10-23
 

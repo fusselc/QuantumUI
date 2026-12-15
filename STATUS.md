@@ -29,10 +29,13 @@ QuantumUI/
 ├── SECURITY.md                     # Private vulnerability reporting policy
 ├── IMPLEMENTATION_PLAN.md          # Phase blueprint & handover details
 ├── README.md / INSTALL.md          # Public overview & local setup
+├── .pre-commit-config.yaml         # Local pre-commit hooks (gitleaks, ruff, YAML/TOML/whitespace checks)
+├── .gitleaks.toml                  # Gitleaks secret-scanning configuration
+├── .dockerignore                   # Docker build context exclusions (excludes .env, .venv, node_modules)
 ├── .cursor/rules/quantumui.mdc     # Cursor auto-load rule pointer
 ├── .github/
 │   ├── dependabot.yml              # Weekly grouped dependency updates (pip, npm, github-actions)
-│   └── workflows/ci.yml            # CI checks (backend ruff, mypy, pytest; frontend lint, test, build)
+│   └── workflows/ci.yml            # CI checks (gitleaks secret-scan; backend ruff, mypy, pytest; frontend lint, test, build; docker-build)
 ├── backend/app/
 │   ├── main.py                     # FastAPI app, CORS, RFC 9457 error handling
 │   ├── api/router.py               # /v1/templates, /v1/experiments, /v1/providers
@@ -59,8 +62,8 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 ## Active Task Queue (Phase 0 Exit & Phase 1 Gap-Closing)
 
 1. ~~**U0 (`docs/phase0-consistency`):** Resolve doc cross-reference errors, remove `[web:NNN]` placeholders, align `00_PROJECT.md`/`13_API.md` scope, add `SECURITY.md` and Phase 0 architecture review, record `DEC-006`/`DEC-007`, and re-baseline `STATUS.md`/`18_CHANGELOG.md`.~~ *(Completed)*
-2. **U1 (`chore/repo-hygiene`):** Add `.pre-commit-config.yaml`, tighten ruff/mypy checks, harden `.gitignore`, and tidy `.env.example` / duplicate config files.
-3. **U2 (`chore/ci-secret-scanning`):** Add `gitleaks` secret-scanning job, coverage floor, and simulator-only CI guards.
+2. ~~**U1 (`chore/repo-hygiene`):** Add `.pre-commit-config.yaml`, `.gitleaks.toml`, `.dockerignore`, CI `secret-scan` and `docker-build` jobs, tighten ruff/mypy checks, harden `.gitignore`, consolidate root `pyproject.toml`/`requirements.txt`, delete `backend/` duplicates, and document secrets handling.~~ *(Completed)*
+3. **U2 (`chore/ci-secret-scanning`):** Add simulator-only CI enforcement (`QUANTUMUI_HARDWARE_ENABLED=false`, `-m "not hardware"`, `tests/test_ci_guards.py`), `ruff format --check`, and pytest coverage floor.
 4. **U3 (`feature/experiment-schema-v1`):** Elevate top-level versioned `ExperimentRecord` schema (`1.1.0`), load-time migrations, derived privacy state, committed JSON Schema, and provenance completeness tests.
 5. **U4 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.
 6. **U5 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
@@ -92,4 +95,9 @@ cd frontend && npm run build
 
 # Frontend lint & tests (enforced in CI)
 cd frontend && npm run lint && npm test
+
+# Local secret scan & pre-commit checks
+gitleaks git --redact -v --config .gitleaks.toml
+gitleaks dir --redact -v --config .gitleaks.toml .
+pre-commit run --all-files
 ```

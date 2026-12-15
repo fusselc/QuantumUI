@@ -1,33 +1,34 @@
+from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID, uuid4
-from datetime import datetime, timezone
-from typing import List, Optional, Tuple
-from fastapi import APIRouter, HTTPException, Response, status, Query
+
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
 
 from app.models.schemas import (
-    Template,
-    ExperimentRecord,
     CreateExperimentRequest,
-    GenerateRequest,
-    ValidateCodeRequest,
     ExecuteExperimentRequest,
-    UpdateSharingRequest,
     ExecutionRunRecord,
     ExecutionStatus,
+    ExperimentRecord,
+    GenerateRequest,
     Provenance,
+    Template,
+    UpdateSharingRequest,
+    ValidateCodeRequest,
 )
-from app.services.templates import list_templates, get_template
+from app.services.execution import CircuitBuildError, ExecutionService, describe_circuit_code, package_version
+from app.services.explanation import ExplanationService
+from app.services.export import ExportService
 from app.services.generation import (
     AdapterUnavailableError,
     SafetyPolicyException,
     UnrecognizedPromptError,
     get_model_adapter,
 )
-from app.services.validation import validate_code
-from app.services.execution import CircuitBuildError, ExecutionService, describe_circuit_code, package_version
-from app.services.explanation import ExplanationService
 from app.services.store import ExperimentStore
-from app.services.export import ExportService
+from app.services.templates import get_template, list_templates
+from app.services.validation import validate_code
 
 router = APIRouter(prefix="/v1")
 store = ExperimentStore()
@@ -51,11 +52,11 @@ def remember_code_version(record: ExperimentRecord, code: str, author: str) -> N
         "version": len(record.code_version_history) + 1,
         "code": code,
         "author": author,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     })
 
 
-def _resolve_code_version(record: ExperimentRecord, code: str, fallback_author: str) -> Tuple[int, str]:
+def _resolve_code_version(record: ExperimentRecord, code: str, fallback_author: str) -> tuple[int, str]:
     for entry in reversed(record.code_version_history):
         if entry.get("code") == code:
             return int(entry.get("version", 1)), str(entry.get("author", fallback_author))
@@ -82,7 +83,12 @@ def apply_circuit_view(record: ExperimentRecord, code: str) -> None:
 
 
 # RFC 9457 Problem Details Exception Helper
-def make_problem_exception(status_code: int, title: str, detail: str, problem_type: str = "about:blank"):
+def make_problem_exception(
+    status_code: int,
+    title: str,
+    detail: str,
+    problem_type: str = "about:blank",
+) -> HTTPException:
     return HTTPException(
         status_code=status_code,
         detail={
@@ -94,15 +100,15 @@ def make_problem_exception(status_code: int, title: str, detail: str, problem_ty
     )
 
 
-@router.get("/templates", response_model=List[Template])
-def get_all_templates(response: Response):
+@router.get("/templates", response_model=list[Template])
+def get_all_templates(response: Response) -> list[Template]:
     response.headers["X-RateLimit-Limit"] = "100"
     response.headers["X-RateLimit-Remaining"] = "99"
     return list_templates()
 
 
 @router.get("/templates/{template_id}", response_model=Template)
-def get_single_template(template_id: str):
+def get_single_template(template_id: str) -> Template:
     t = get_template(template_id)
     if not t:
         raise make_problem_exception(
@@ -114,9 +120,9 @@ def get_single_template(template_id: str):
 
 
 @router.post("/experiments", response_model=ExperimentRecord, status_code=status.HTTP_201_CREATED)
-def create_experiment(req: CreateExperimentRequest):
+def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
     adapter = get_model_adapter("offline_generator")
-    
+
     # 1. If created from template
     if req.template_id:
         t = get_template(req.template_id)
@@ -139,19 +145,19 @@ def create_experiment(req: CreateExperimentRequest):
                 title="Safety Policy Rejection",
                 detail=str(e),
                 problem_type="https://quantumui.org/errors/safety-policy-violation"
-            )
+            ) from e
         except UnrecognizedPromptError as e:
             raise make_problem_exception(
                 status_code=400,
                 title="Unrecognized Experiment",
                 detail=str(e),
-            )
+            ) from e
         except AdapterUnavailableError as e:
             raise make_problem_exception(
                 status_code=400,
                 title="Model Adapter Unavailable",
                 detail=str(e),
-            )
+            ) from e
     else:
         raise make_problem_exception(
             status_code=400,
@@ -173,7 +179,7 @@ def create_experiment(req: CreateExperimentRequest):
             "version": 1,
             "code": code,
             "author": "ai",
-            "timestamp": datetime.now(timezone.utc).isoformat()
+            "timestamp": datetime.now(UTC).isoformat()
         }]
     )
     apply_circuit_view(record, code)
@@ -181,13 +187,13 @@ def create_experiment(req: CreateExperimentRequest):
     return record
 
 
-@router.get("/experiments", response_model=List[ExperimentRecord])
-def list_experiments(limit: int = Query(default=50, ge=1, le=100)):
+@router.get("/experiments", response_model=list[ExperimentRecord])
+def list_experiments(limit: int = Query(default=50, ge=1, le=100)) -> list[ExperimentRecord]:
     return store.list_all(limit=limit)
 
 
 @router.get("/experiments/{experiment_id}", response_model=ExperimentRecord)
-def get_experiment(experiment_id: UUID):
+def get_experiment(experiment_id: UUID) -> ExperimentRecord:
     record = store.get(experiment_id)
     if not record:
         raise make_problem_exception(
@@ -199,7 +205,7 @@ def get_experiment(experiment_id: UUID):
 
 
 @router.post("/experiments/{experiment_id}/generate", response_model=ExperimentRecord)
-def regenerate_code(experiment_id: UUID, req: Optional[GenerateRequest] = None):
+def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> ExperimentRecord:
     record = store.get(experiment_id)
     if not record:
         raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
@@ -210,11 +216,11 @@ def regenerate_code(experiment_id: UUID, req: Optional[GenerateRequest] = None):
         adapter = get_model_adapter(adapter_name)
         code, _desc, expl = adapter.generate_code(prompt)
     except SafetyPolicyException as e:
-        raise make_problem_exception(400, "Safety Policy Rejection", str(e))
+        raise make_problem_exception(400, "Safety Policy Rejection", str(e)) from e
     except UnrecognizedPromptError as e:
-        raise make_problem_exception(400, "Unrecognized Experiment", str(e))
+        raise make_problem_exception(400, "Unrecognized Experiment", str(e)) from e
     except AdapterUnavailableError as e:
-        raise make_problem_exception(400, "Model Adapter Unavailable", str(e))
+        raise make_problem_exception(400, "Model Adapter Unavailable", str(e)) from e
 
     val_report = validate_code(code)
 
@@ -224,7 +230,7 @@ def regenerate_code(experiment_id: UUID, req: Optional[GenerateRequest] = None):
     record.validation_report = val_report
     record.explanation_by_level = expl
     record.provenance = installed_provenance()
-    record.updated_at = datetime.now(timezone.utc)
+    record.updated_at = datetime.now(UTC)
     remember_code_version(record, code, "ai")
     apply_circuit_view(record, code)
 
@@ -233,7 +239,7 @@ def regenerate_code(experiment_id: UUID, req: Optional[GenerateRequest] = None):
 
 
 @router.post("/experiments/{experiment_id}/validate", response_model=ExperimentRecord)
-def validate_user_code(experiment_id: UUID, req: ValidateCodeRequest):
+def validate_user_code(experiment_id: UUID, req: ValidateCodeRequest) -> ExperimentRecord:
     record = store.get(experiment_id)
     if not record:
         raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
@@ -241,7 +247,7 @@ def validate_user_code(experiment_id: UUID, req: ValidateCodeRequest):
     report = validate_code(req.code)
     record.user_edited_code = req.code
     record.validation_report = report
-    record.updated_at = datetime.now(timezone.utc)
+    record.updated_at = datetime.now(UTC)
     remember_code_version(record, req.code, "user")
     apply_circuit_view(record, req.code)
 
@@ -252,8 +258,8 @@ def validate_user_code(experiment_id: UUID, req: ValidateCodeRequest):
 @router.post("/experiments/{experiment_id}/execute", response_model=ExperimentRecord)
 def execute_experiment(
     experiment_id: UUID,
-    req: Optional[ExecuteExperimentRequest] = None,
-):
+    req: ExecuteExperimentRequest | None = None,
+) -> ExperimentRecord:
     record = store.get(experiment_id)
     if not record:
         raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
@@ -287,13 +293,13 @@ def execute_experiment(
     )
 
     record.execution_result = result
-    record.updated_at = datetime.now(timezone.utc)
+    record.updated_at = datetime.now(UTC)
     apply_circuit_view(record, code_to_run)
 
     if result.status == ExecutionStatus.COMPLETE:
         if result.raw_result is not None:
             code_version, version_author = _resolve_code_version(record, code_to_run, author)
-            completed_at = result.timestamps.get("completed_at") or datetime.now(timezone.utc).isoformat()
+            completed_at = result.timestamps.get("completed_at") or datetime.now(UTC).isoformat()
             record.execution_history.append(
                 ExecutionRunRecord(
                     run_id=str(uuid4()),
@@ -321,7 +327,7 @@ def execute_experiment(
 
 
 @router.post("/experiments/{experiment_id}/sharing", response_model=ExperimentRecord)
-def update_sharing_consent(experiment_id: UUID, req: UpdateSharingRequest):
+def update_sharing_consent(experiment_id: UUID, req: UpdateSharingRequest) -> ExperimentRecord:
     record = store.get(experiment_id)
     if not record:
         raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
@@ -344,7 +350,7 @@ def update_sharing_consent(experiment_id: UUID, req: UpdateSharingRequest):
 
 
 @router.get("/experiments/{experiment_id}/export/notebook")
-def export_notebook(experiment_id: UUID):
+def export_notebook(experiment_id: UUID) -> JSONResponse:
     record = store.get(experiment_id)
     if not record:
         raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
@@ -357,7 +363,7 @@ def export_notebook(experiment_id: UUID):
 
 
 @router.get("/experiments/{experiment_id}/export/colab")
-def export_colab_link(experiment_id: UUID):
+def export_colab_link(experiment_id: UUID) -> None:
     record = store.get(experiment_id)
     if not record:
         raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
@@ -373,7 +379,7 @@ def export_colab_link(experiment_id: UUID):
 
 
 @router.get("/providers")
-def list_providers():
+def list_providers() -> list[dict[str, Any]]:
     return [
         {
             "id": SIMULATOR_ID,

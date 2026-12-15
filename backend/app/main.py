@@ -1,7 +1,8 @@
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.exceptions import RequestValidationError
+
 from app.api.router import router
 
 app = FastAPI(
@@ -28,7 +29,7 @@ app.include_router(router)
 
 
 @app.get("/health")
-def health_check():
+def health_check() -> dict[str, str]:
     return {
         "status": "healthy",
         "service": "QuantumUI Core Engine",
@@ -39,7 +40,7 @@ def health_check():
 
 # RFC 9457 validation error handler
 @app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exc: RequestValidationError):
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     return JSONResponse(
         status_code=422,
         content={

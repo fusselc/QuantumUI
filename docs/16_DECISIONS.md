@@ -83,4 +83,3 @@ Consequences: Keeps local installation simple (`uvicorn` or `docker-compose`) wh
 ## Maintaining This Log
 
 Add a new entry for any decision that changes a documented default, a public interface, a safety boundary, or a sharing/consent behavior. Superseding an old decision requires updating its status and linking the new entry, never silently deleting history.
-

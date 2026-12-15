@@ -1,0 +1,16 @@
+title = "QuantumUI Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore local virtualenvs/node_modules and obviously fake placeholders in .env.example"
+paths = [
+  '''(^|/)\.venv/''',
+  '''(^|/)venv/''',
+  '''(^|/)node_modules/''',
+]
+regexTarget = "line"
+regexes = [
+  '''FAKE_PLACEHOLDER_DO_NOT_USE_REAL_(OPENAI_KEY|ANTHROPIC_KEY|IBMQ_TOKEN)''',
+]

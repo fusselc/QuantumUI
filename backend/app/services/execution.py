@@ -1,7 +1,8 @@
 import time
-from datetime import datetime, timezone
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from qiskit import QuantumCircuit, transpile
 from qiskit_aer import AerSimulator
@@ -53,7 +54,13 @@ def package_version(distribution: str) -> str:
         return "unknown"
 
 
-def _restricted_import(name, globals=None, locals=None, fromlist=(), level=0):
+def _restricted_import(
+    name: str,
+    globals: Mapping[str, Any] | None = None,
+    locals: Mapping[str, Any] | None = None,
+    fromlist: Sequence[str] = (),
+    level: int = 0,
+) -> Any:
     if level != 0:
         raise ImportError("Relative imports are not allowed in experiment code.")
     allowed = (
@@ -101,15 +108,15 @@ def _format_parameter(param: Any) -> str:
         return str(param)
 
 
-def _qubit_indexes(qc: QuantumCircuit, qubits) -> List[int]:
+def _qubit_indexes(qc: QuantumCircuit, qubits: Iterable[Any]) -> list[int]:
     return [qc.find_bit(qubit).index for qubit in qubits]
 
 
-def _clbit_indexes(qc: QuantumCircuit, clbits) -> List[int]:
+def _clbit_indexes(qc: QuantumCircuit, clbits: Iterable[Any]) -> list[int]:
     return [qc.find_bit(clbit).index for clbit in clbits]
 
 
-def _operation_summary(name: str, label: str, qubits: List[int], clbits: List[int], parameters: List[str]) -> str:
+def _operation_summary(name: str, label: str, qubits: list[int], clbits: list[int], parameters: list[str]) -> str:
     if name == "cx" and len(qubits) == 2:
         return f"CNOT with control qubit {qubits[0]} and target qubit {qubits[1]}."
     if name == "measure" and qubits and clbits:
@@ -125,8 +132,8 @@ def _operation_summary(name: str, label: str, qubits: List[int], clbits: List[in
     return f"{label}."
 
 
-def describe_circuit(qc: QuantumCircuit) -> Tuple[str, List[CircuitOperation]]:
-    operations: List[CircuitOperation] = []
+def describe_circuit(qc: QuantumCircuit) -> tuple[str, list[CircuitOperation]]:
+    operations: list[CircuitOperation] = []
     for instruction in qc.data:
         operation = instruction.operation
         if operation.name == "barrier":
@@ -157,10 +164,10 @@ def describe_circuit(qc: QuantumCircuit) -> Tuple[str, List[CircuitOperation]]:
     return description, operations
 
 
-def build_circuit_and_noise_model(code_str: str) -> Tuple[QuantumCircuit, Optional[NoiseModel]]:
-    namespace: Dict[str, Any] = {"__builtins__": _SAFE_BUILTINS}
+def build_circuit_and_noise_model(code_str: str) -> tuple[QuantumCircuit, NoiseModel | None]:
+    namespace: dict[str, Any] = {"__builtins__": _SAFE_BUILTINS}
     try:
-        exec(code_str, namespace, namespace)
+        exec(code_str, namespace, namespace)  # noqa: S102  # Restricted AST-validated namespace with _SAFE_BUILTINS only
     except ImportError as exc:
         raise CircuitBuildError(str(exc)) from exc
     except Exception as exc:
@@ -194,7 +201,7 @@ def build_circuit(code_str: str) -> QuantumCircuit:
     return qc
 
 
-def _build_noise_metadata(noise_model: Optional[NoiseModel]) -> NoiseMetadata:
+def _build_noise_metadata(noise_model: NoiseModel | None) -> NoiseMetadata:
     if noise_model is None or noise_model.is_ideal():
         return NoiseMetadata(
             enabled=False,
@@ -227,7 +234,7 @@ def _build_noise_metadata(noise_model: Optional[NoiseModel]) -> NoiseMetadata:
     )
 
 
-def describe_circuit_code(code_str: str) -> Tuple[str, List[CircuitOperation]]:
+def describe_circuit_code(code_str: str) -> tuple[str, list[CircuitOperation]]:
     return describe_circuit(build_circuit(code_str))
 
 
@@ -236,7 +243,7 @@ def _failed(message: str) -> ExecutionResult:
         status=ExecutionStatus.FAILED,
         error_message=message,
         raw_result=None,
-        timestamps={"failed_at": datetime.now(timezone.utc).isoformat()},
+        timestamps={"failed_at": datetime.now(UTC).isoformat()},
     )
 
 
@@ -272,7 +279,7 @@ class ExecutionService:
         opt_level = 0 if noise_meta.enabled else config.transpiler_settings.optimization_level
         transpiled_depth = transpile(qc, AerSimulator(), optimization_level=opt_level).depth()
 
-        sim_kwargs: Dict[str, Any] = {}
+        sim_kwargs: dict[str, Any] = {}
         if noise_meta.enabled and noise_model is not None:
             sim_kwargs["noise_model"] = noise_model
         if config.seed_simulator is not None:
@@ -290,7 +297,7 @@ class ExecutionService:
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
 
         raw_result = {str(bitstring).replace(" ", ""): int(count) for bitstring, count in counts.items()}
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         return ExecutionResult(
             raw_result=raw_result,
             backend_metadata={

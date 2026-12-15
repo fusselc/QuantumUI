@@ -1,23 +1,25 @@
-from datetime import datetime, timezone
-from enum import Enum
-from typing import Dict, List, Optional, Any
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any, Self
 from uuid import UUID, uuid4
+
 from pydantic import BaseModel, Field
+
 
 # Pydantic v1 / v2 compatibility helper
 class CompatBaseModel(BaseModel):
-    def dump_json(self, indent: Optional[int] = None) -> str:
+    def dump_json(self, indent: int | None = None) -> str:
         if hasattr(self, "model_dump_json"):
             return self.model_dump_json(indent=indent)
         return self.json(indent=indent)
 
-    def dump_dict(self) -> Dict[str, Any]:
+    def dump_dict(self) -> dict[str, Any]:
         if hasattr(self, "model_dump"):
             return self.model_dump()
         return self.dict()
 
     @classmethod
-    def load_dict(cls, data: Dict[str, Any]):
+    def load_dict(cls, data: dict[str, Any]) -> Self:
         if hasattr(cls, "model_validate"):
             return cls.model_validate(data)
         return cls.parse_obj(data)
@@ -27,18 +29,18 @@ class CompatBaseModel(BaseModel):
         use_enum_values = True
 
 
-class DifficultyLevel(str, Enum):
+class DifficultyLevel(StrEnum):
     BEGINNER = "beginner"
     INTERMEDIATE = "intermediate"
     ADVANCED = "advanced"
 
 
-class PrimitiveType(str, Enum):
+class PrimitiveType(StrEnum):
     SAMPLER = "Sampler"
     ESTIMATOR = "Estimator"
 
 
-class ExecutionStatus(str, Enum):
+class ExecutionStatus(StrEnum):
     DRAFT = "Draft"
     VALIDATING = "Validating"
     READY = "Ready"
@@ -62,7 +64,7 @@ class Template(CompatBaseModel):
     difficulty: DifficultyLevel = Field(default=DifficultyLevel.BEGINNER)
     category: str = Field(..., description="Foundations, Protocols, or Applications.")
     prompt_text: str = Field(..., description="Natural language starter prompt.")
-    suggestion_chips: List[str] = Field(default_factory=list)
+    suggestion_chips: list[str] = Field(default_factory=list)
     qiskit_code: str = Field(..., description="Verified Qiskit circuit code.")
     circuit_description: str = Field(..., description="Text-alternative operational breakdown.")
     explanation_by_level: ExplanationByLevel
@@ -74,22 +76,22 @@ class ValidationReport(CompatBaseModel):
     imports_passed: bool = Field(..., description="No unauthorized modules imported.")
     safety_passed: bool = Field(..., description="No cryptographic attacks or blocked patterns detected.")
     circuit_valid: bool = Field(..., description="Valid Qiskit circuit construction.")
-    errors: List[str] = Field(default_factory=list)
-    unauthorized_imports: List[str] = Field(default_factory=list)
-    blocked_keywords: List[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+    unauthorized_imports: list[str] = Field(default_factory=list)
+    blocked_keywords: list[str] = Field(default_factory=list)
 
 
 class TranspilerSettings(CompatBaseModel):
     optimization_level: int = Field(default=1, ge=0, le=3)
-    coupling_map: Optional[List[List[int]]] = None
-    basis_gates: Optional[List[str]] = None
+    coupling_map: list[list[int]] | None = None
+    basis_gates: list[str] | None = None
 
 
 class ExecutionConfig(CompatBaseModel):
     primitive_type: PrimitiveType = Field(default=PrimitiveType.SAMPLER)
     backend_id: str = Field(default="aer_simulator", description="Target backend identifier.")
     shots: int = Field(default=1024, ge=1, le=100000)
-    seed_simulator: Optional[int] = Field(
+    seed_simulator: int | None = Field(
         default=None,
         ge=0,
         le=2147483647,
@@ -101,9 +103,9 @@ class ExecutionConfig(CompatBaseModel):
 
 class NoiseMetadata(CompatBaseModel):
     enabled: bool = Field(default=False, description="True when a non-trivial local Aer NoiseModel was applied.")
-    noise_instructions: List[str] = Field(default_factory=list, description="Instructions affected by the NoiseModel.")
-    noise_qubits: List[int] = Field(default_factory=list, description="Specific qubits targeted by local errors, if any.")
-    basis_gates: List[str] = Field(default_factory=list, description="Noise model basis gates.")
+    noise_instructions: list[str] = Field(default_factory=list, description="Instructions affected by the NoiseModel.")
+    noise_qubits: list[int] = Field(default_factory=list, description="Specific qubits targeted by local errors, if any.")
+    basis_gates: list[str] = Field(default_factory=list, description="Noise model basis gates.")
     summary: str = Field(
         default="Ideal noiseless local Aer simulation.",
         description="Plain-English summary of active noise model.",
@@ -111,13 +113,13 @@ class NoiseMetadata(CompatBaseModel):
 
 
 class ExecutionResult(CompatBaseModel):
-    raw_result: Optional[Dict[str, int]] = Field(default=None, description="Measurement outcome counts (e.g. {'00': 512, '11': 512}).")
-    backend_metadata: Dict[str, Any] = Field(default_factory=dict)
+    raw_result: dict[str, int] | None = Field(default=None, description="Measurement outcome counts (e.g. {'00': 512, '11': 512}).")
+    backend_metadata: dict[str, Any] = Field(default_factory=dict)
     noise_metadata: NoiseMetadata = Field(default_factory=NoiseMetadata)
     status: ExecutionStatus = Field(default=ExecutionStatus.DRAFT)
-    error_message: Optional[str] = None
-    execution_time_ms: Optional[float] = None
-    timestamps: Dict[str, str] = Field(default_factory=dict)
+    error_message: str | None = None
+    execution_time_ms: float | None = None
+    timestamps: dict[str, str] = Field(default_factory=dict)
 
 
 class ExecutionRunRecord(CompatBaseModel):
@@ -126,11 +128,11 @@ class ExecutionRunRecord(CompatBaseModel):
     code_version: int = Field(..., ge=1, description="Code version number from code_version_history.")
     author: str = Field(default="ai", description="'ai' or 'user' provenance of executed code.")
     shots: int = Field(..., ge=1)
-    seed_simulator: Optional[int] = None
-    raw_result: Dict[str, int] = Field(default_factory=dict)
+    seed_simulator: int | None = None
+    raw_result: dict[str, int] = Field(default_factory=dict)
     noise_metadata: NoiseMetadata = Field(default_factory=NoiseMetadata)
-    backend_metadata: Dict[str, Any] = Field(default_factory=dict)
-    execution_time_ms: Optional[float] = None
+    backend_metadata: dict[str, Any] = Field(default_factory=dict)
+    execution_time_ms: float | None = None
     completed_at: str
 
 
@@ -140,15 +142,15 @@ class SharingState(CompatBaseModel):
     dataset: bool = Field(default=False)
     social: bool = Field(default=False)
     research_package: bool = Field(default=False)
-    consent_timestamps: Dict[str, str] = Field(default_factory=dict)
+    consent_timestamps: dict[str, str] = Field(default_factory=dict)
 
 
 class CircuitOperation(CompatBaseModel):
     name: str
     label: str
-    qubits: List[int] = Field(default_factory=list)
-    clbits: List[int] = Field(default_factory=list)
-    parameters: List[str] = Field(default_factory=list)
+    qubits: list[int] = Field(default_factory=list)
+    clbits: list[int] = Field(default_factory=list)
+    parameters: list[str] = Field(default_factory=list)
     summary: str
 
 
@@ -163,34 +165,34 @@ class Provenance(CompatBaseModel):
 class ExperimentRecord(CompatBaseModel):
     experiment_id: UUID = Field(default_factory=uuid4)
     owner_id: str = Field(default="anonymous_local")
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     prompt_text: str = Field(..., description="User's natural-language prompt.")
-    template_id: Optional[str] = None
+    template_id: str | None = None
     generated_code: str = Field(..., description="Qiskit circuit code generated by AI.")
-    user_edited_code: Optional[str] = None
-    code_version_history: List[Dict[str, Any]] = Field(default_factory=list)
-    circuit_description: Optional[str] = None
-    circuit_operations: List[CircuitOperation] = Field(default_factory=list)
-    circuit_source_code: Optional[str] = None
-    validation_report: Optional[ValidationReport] = None
+    user_edited_code: str | None = None
+    code_version_history: list[dict[str, Any]] = Field(default_factory=list)
+    circuit_description: str | None = None
+    circuit_operations: list[CircuitOperation] = Field(default_factory=list)
+    circuit_source_code: str | None = None
+    validation_report: ValidationReport | None = None
     execution_config: ExecutionConfig = Field(default_factory=ExecutionConfig)
     execution_result: ExecutionResult = Field(default_factory=ExecutionResult)
-    execution_history: List[ExecutionRunRecord] = Field(default_factory=list)
-    explanation_by_level: Optional[ExplanationByLevel] = None
+    execution_history: list[ExecutionRunRecord] = Field(default_factory=list)
+    explanation_by_level: ExplanationByLevel | None = None
     sharing_state: SharingState = Field(default_factory=SharingState)
     provenance: Provenance = Field(default_factory=Provenance)
 
 
 # Request & Response API DTOs
 class CreateExperimentRequest(CompatBaseModel):
-    prompt_text: Optional[str] = None
-    template_id: Optional[str] = None
+    prompt_text: str | None = None
+    template_id: str | None = None
 
 
 class GenerateRequest(CompatBaseModel):
-    prompt_text: Optional[str] = None
-    model_adapter: Optional[str] = None
+    prompt_text: str | None = None
+    model_adapter: str | None = None
 
 
 class ValidateCodeRequest(CompatBaseModel):
@@ -198,16 +200,16 @@ class ValidateCodeRequest(CompatBaseModel):
 
 
 class ExecuteExperimentRequest(CompatBaseModel):
-    execution_config: Optional[ExecutionConfig] = None
-    code: Optional[str] = Field(default=None, description="Circuit code currently shown in the editor.")
-    hardware_confirmation_token: Optional[str] = None
+    execution_config: ExecutionConfig | None = None
+    code: str | None = Field(default=None, description="Circuit code currently shown in the editor.")
+    hardware_confirmation_token: str | None = None
 
 
 class UpdateSharingRequest(CompatBaseModel):
-    repository: Optional[bool] = None
-    dataset: Optional[bool] = None
-    social: Optional[bool] = None
-    research_package: Optional[bool] = None
+    repository: bool | None = None
+    dataset: bool | None = None
+    social: bool | None = None
+    research_package: bool | None = None
 
 
 class ProblemDetails(CompatBaseModel):
@@ -215,4 +217,4 @@ class ProblemDetails(CompatBaseModel):
     title: str
     status: int
     detail: str
-    instance: Optional[str] = None
+    instance: str | None = None

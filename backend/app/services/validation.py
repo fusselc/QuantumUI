@@ -1,24 +1,24 @@
 import ast
 import re
-from typing import List, Optional, Set
+
 from app.models.schemas import ValidationReport
 
-ALLOWED_MODULES: Set[str] = {"qiskit", "math"}
-ALLOWED_AER_SUBMODULES: Set[str] = {"qiskit_aer.noise"}
-ALLOWED_AER_FROM_NAMES: Set[str] = {"noise"}
+ALLOWED_MODULES: set[str] = {"qiskit", "math"}
+ALLOWED_AER_SUBMODULES: set[str] = {"qiskit_aer.noise"}
+ALLOWED_AER_FROM_NAMES: set[str] = {"noise"}
 
-UNAUTHORIZED_MODULES: Set[str] = {
+UNAUTHORIZED_MODULES: set[str] = {
     "cryptography", "socket", "subprocess", "os", "sys", "requests", "urllib", "http",
     "shutil", "importlib", "builtins", "ctypes", "pty", "platform", "pickle", "multiprocessing",
     "threading", "asyncio", "signal", "tempfile"
 }
 
-UNAUTHORIZED_FUNCTIONS: Set[str] = {
+UNAUTHORIZED_FUNCTIONS: set[str] = {
     "eval", "exec", "open", "compile", "getattr", "setattr", "delattr",
     "globals", "locals", "__import__"
 }
 
-BLOCKED_CRYPTO_PATTERNS: List[re.Pattern] = [
+BLOCKED_CRYPTO_PATTERNS: list[re.Pattern] = [
     re.compile(r"\bshor(?:'s)?\s+algorithm\s+crack\b", re.IGNORECASE),
     re.compile(r"\brsa\s+(?:crack|decrypt|break|factor)\b", re.IGNORECASE),
     re.compile(r"\bprivate\s*key\s*(?:exfiltrate|leak|steal|extract)\b", re.IGNORECASE),
@@ -30,7 +30,7 @@ BLOCKED_CRYPTO_PATTERNS: List[re.Pattern] = [
 ]
 
 
-def _is_allowed_import(module_name: str, imported_names: Optional[List[str]] = None) -> bool:
+def _is_allowed_import(module_name: str, imported_names: list[str] | None = None) -> bool:
     if module_name in ALLOWED_MODULES or module_name.startswith("qiskit."):
         return True
     if module_name in ALLOWED_AER_SUBMODULES or module_name.startswith("qiskit_aer.noise."):
@@ -43,9 +43,9 @@ def _is_allowed_import(module_name: str, imported_names: Optional[List[str]] = N
 class CodeValidator:
     @staticmethod
     def validate_code(code_str: str) -> ValidationReport:
-        errors: List[str] = []
-        unauthorized_imports: List[str] = []
-        blocked_keywords: List[str] = []
+        errors: list[str] = []
+        unauthorized_imports: list[str] = []
+        blocked_keywords: list[str] = []
 
         # 1. Check blocked security / offensive patterns in raw text
         for pattern in BLOCKED_CRYPTO_PATTERNS:
