@@ -19,13 +19,17 @@ from app.services.execution import (
 from app.services.noise_serialization import deserialize_noise_model, serialize_noise_model
 from app.services.sandbox_policy import (
     DEFAULT_BUILD_TIMEOUT_SECONDS,
+    LINUX_MEMORY_HEADROOM_BYTES,
+    LINUX_MEMORY_MIN_BYTES,
     MAX_WORKER_STDOUT_BYTES,
+    WINDOWS_MEMORY_LIMIT_BYTES,
     FrozenModuleProxy,
     build_restricted_import,
     build_safe_builtins,
     load_allowed_symbol_exports,
 )
 from app.services.sandbox_runner import (
+    PLATFORM_LIMITS,
     WORKER_PATH,
     SandboxExecutionError,
     _validate_simulation_counts,
@@ -848,3 +852,75 @@ def test_oversized_noisy_circuit_fails_safely_instead_of_hanging() -> None:
     assert elapsed_s < timeout_seconds + 3.0, (
         f"oversized noisy rejection elapsed={elapsed_s:.3f}s exceeded timeout {timeout_seconds}s + slack 3.0s"
     )
+
+
+def test_repeat_composite_circuit_rejected_at_child_gate_under_byte_cap() -> None:
+    # A repeat() composite appended as a single instruction has top-level size 2
+    # and a tiny QPY payload (well under the byte cap), but expands to 6000
+    # operations; the child expanded-size gate rejects it through the build-only
+    # runner path before any QPY is returned.
+    code = (
+        "from qiskit import QuantumCircuit\n"
+        "inner = QuantumCircuit(1)\ninner.h(0)\n"
+        "qc = QuantumCircuit(1, 1)\nqc.append(inner.to_instruction().repeat(6000), [0])\nqc.measure(0, 0)\n"
+    )
+    timeout_seconds = 5.0
+    start = time.perf_counter()
+    with pytest.raises(SandboxExecutionError, match="at most 5000 operations"):
+        run_circuit_in_sandbox(code, timeout_seconds=timeout_seconds)
+    elapsed_s = time.perf_counter() - start
+    assert elapsed_s < timeout_seconds + 3.0, (
+        f"repeat-composite gate rejection elapsed={elapsed_s:.3f}s exceeded timeout {timeout_seconds}s + slack 3.0s"
+    )
+
+
+def test_platform_limits_advertised_for_current_os() -> None:
+    # Evidence print for captured (-s) output: the exact advertised entry for
+    # the platform this test process is running on.
+    assert sys.platform in PLATFORM_LIMITS, (
+        f"PLATFORM_LIMITS missing entry for sys.platform={sys.platform}: {sorted(PLATFORM_LIMITS)}"
+    )
+    entry = PLATFORM_LIMITS[sys.platform]
+    print(f"PLATFORM_LIMITS[{sys.platform}] = {entry}", flush=True)
+
+    expected_keys = {"wall_clock_timeout", "memory_cap", "cpu_cap", "env_scrubbing"}
+    assert set(entry) == expected_keys, f"PLATFORM_LIMITS[{sys.platform}]={entry} keys != {sorted(expected_keys)}"
+
+    joined = " ".join(entry.values())
+    assert entry["wall_clock_timeout"].startswith("10s"), (
+        f"PLATFORM_LIMITS[{sys.platform}]={entry} wall_clock_timeout must advertise the 10s budget"
+    )
+
+    mib = 1024 * 1024
+    if sys.platform == "win32":
+        expected_memory = f"{WINDOWS_MEMORY_LIMIT_BYTES // mib} MiB"
+        assert "Win32 Job Object" in joined, f"PLATFORM_LIMITS[win32]={entry} must advertise the Job Object"
+        assert expected_memory in entry["memory_cap"], (
+            f"PLATFORM_LIMITS[win32]={entry} memory_cap must contain {expected_memory} from "
+            f"WINDOWS_MEMORY_LIMIT_BYTES={WINDOWS_MEMORY_LIMIT_BYTES}"
+        )
+        assert "JOB_OBJECT_LIMIT_PROCESS_MEMORY" in entry["memory_cap"], (
+            f"PLATFORM_LIMITS[win32]={entry} memory_cap missing JOB_OBJECT_LIMIT_PROCESS_MEMORY"
+        )
+        assert "kill-on-close" in joined, f"PLATFORM_LIMITS[win32]={entry} must advertise kill-on-close"
+    elif sys.platform.startswith("linux"):
+        assert "RLIMIT_AS" in entry["memory_cap"], f"PLATFORM_LIMITS[{sys.platform}]={entry} must advertise RLIMIT_AS"
+        expected_headroom = f"{LINUX_MEMORY_HEADROOM_BYTES // mib} MiB"
+        expected_minimum = f"{LINUX_MEMORY_MIN_BYTES // mib} MiB"
+        assert expected_minimum in entry["memory_cap"], (
+            f"PLATFORM_LIMITS[{sys.platform}]={entry} memory_cap must contain {expected_minimum} from "
+            f"LINUX_MEMORY_MIN_BYTES={LINUX_MEMORY_MIN_BYTES}"
+        )
+        assert expected_headroom in entry["memory_cap"], (
+            f"PLATFORM_LIMITS[{sys.platform}]={entry} memory_cap must contain {expected_headroom} from "
+            f"LINUX_MEMORY_HEADROOM_BYTES={LINUX_MEMORY_HEADROOM_BYTES}"
+        )
+        assert "RLIMIT_CPU" in entry["cpu_cap"], f"PLATFORM_LIMITS[{sys.platform}]={entry} must advertise RLIMIT_CPU"
+    elif sys.platform == "darwin":
+        # Asserted only when actually running on macOS (never faked on CI legs).
+        assert "RLIMIT_CPU" in entry["cpu_cap"], f"PLATFORM_LIMITS[darwin]={entry} must advertise RLIMIT_CPU"
+        assert "Not OS-enforced" in entry["memory_cap"], (
+            f"PLATFORM_LIMITS[darwin]={entry} must state RLIMIT_AS is not OS-enforced on macOS"
+        )
+    else:
+        raise AssertionError(f"PLATFORM_LIMITS[{sys.platform}]={entry} unexpected platform")

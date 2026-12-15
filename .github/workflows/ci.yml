@@ -32,7 +32,11 @@ jobs:
           ./gitleaks dir --redact -v --config .gitleaks.toml .
 
   backend-tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python 3.11
@@ -50,10 +54,18 @@ jobs:
         run: ruff format --check backend tests
       - name: Type Check Backend
         run: mypy backend
-      - name: Run Simulator-Only Backend Tests with Coverage Floor
+      - name: Run Simulator-Only Backend Tests with Coverage Floor (Ubuntu)
+        if: matrix.os == 'ubuntu-latest'
         env:
           QUANTUMUI_HARDWARE_ENABLED: "false"
         run: pytest -m "not hardware" --cov=app --cov-report=term-missing --cov-fail-under=83
+      # Windows leg is report-only for coverage: no coverage floor there.
+      # The 83% floor is enforced on the ubuntu leg only.
+      - name: Run Simulator-Only Backend Tests (Windows, coverage report-only — no floor)
+        if: matrix.os == 'windows-latest'
+        env:
+          QUANTUMUI_HARDWARE_ENABLED: "false"
+        run: pytest -m "not hardware" --cov=app --cov-report=term-missing
 
   frontend-build:
     runs-on: ubuntu-latest
