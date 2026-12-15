@@ -213,7 +213,19 @@ class ExecutionService:
                 optimization_level=config.transpiler_settings.optimization_level,
             )
         except SandboxExecutionError as exc:
-            return _failed(str(exc))
+            message = str(exc)
+            if "unknown instruction: circuit-" in message:
+                # Direct repeat() blocks reach Aer as untranspiled circuit-*
+                # instructions (simulation intentionally runs the original qc).
+                # Translate that simulator failure into plain-English guidance;
+                # all other simulator errors keep their existing messages.
+                return _failed(
+                    "The local simulator could not run this circuit. It still contains a repeat() block, "
+                    "which the local simulator cannot run directly. Build the repeated circuit with "
+                    "compose() instead (compose the repeated base circuit into your measured circuit), "
+                    "then run it again."
+                )
+            return _failed(message)
 
         qc = simulation.qc
         noise_model = simulation.noise_model

@@ -809,7 +809,10 @@ def test_direct_repeat_gate_circuit_fails_safely_in_child_simulation() -> None:
     assert result.status == ExecutionStatus.FAILED
     assert result.raw_result is None
     assert "The local simulator could not run this circuit" in (result.error_message or "")
-    assert "unknown instruction" in (result.error_message or "")
+    # Plain-English repeat() guidance (U3b follow-up step 4), not raw Aer text.
+    assert "repeat() block" in (result.error_message or "")
+    assert "cannot run directly" in (result.error_message or "")
+    assert "compose()" in (result.error_message or "")
 
 
 def test_legitimate_20_qubit_measured_circuit_succeeds_under_limits() -> None:
