@@ -12,6 +12,10 @@ All notable changes to QuantumUI are documented in this file. The format is base
 - Root `SECURITY.md` vulnerability disclosure policy and Phase 0 core architecture review record (`docs/reviews/2026-12-architecture-review.md`).
 - `.pre-commit-config.yaml`, `.gitleaks.toml`, `.dockerignore`, CI `secret-scan` (`gitleaks`) and `docker-build` jobs in `.github/workflows/ci.yml`, and secrets-handling / compromised-key rotation guidance in `INSTALL.md` and `SECURITY.md`.
 - Simulator-only CI guard tests (`tests/test_ci_guards.py`), `QUANTUMUI_HARDWARE_ENABLED="false"` + `pytest -m "not hardware"` CI enforcement, `pytest-cov` baseline coverage floor (`--cov-fail-under=83`, measured `83.82%`), and `ruff format --check` in CI and pre-commit.
+- Adversarial execution sandbox test suite (`tests/test_execution_sandbox.py`, 37 tests) and `DEC-008` documenting local-mode defense-in-depth limits and Option C isolation requirements for hosted multi-tenant deployments.
+
+### Security
+- Replaced in-process `exec()` circuit construction in `backend/app/services/execution.py` with an isolated scrubbed-environment `python -I` child process (`sandbox_policy.py`, `sandbox_runner.py`, `sandbox_worker.py`, `noise_serialization.py`) enforcing a closed `FrozenModuleProxy` symbol allowlist, Qiskit file-I/O and module-traversal AST bans, early `MAX_SIMULATOR_QUBITS` guards, 5s hard timeout, Windows Job Object / Linux `RLIMIT_AS` memory caps, QPY + pure-JSON `NoiseModel` return transport, and a `sys.addaudithook` tripwire.
 
 ### Changed
 - Cleaned repository documentation placeholders and cross-references across `INSTALL.md`, `AGENTS.md`, `RELEASE_PROCESS.md`, and `/docs`.

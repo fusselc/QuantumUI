@@ -1,5 +1,5 @@
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
@@ -16,10 +16,16 @@ from app.models.schemas import (
     NoiseMetadata,
     ValidationReport,
 )
+from app.services.sandbox_policy import (
+    DEFAULT_BUILD_TIMEOUT_SECONDS,
+)
+from app.services.sandbox_policy import (
+    MAX_SIMULATOR_QUBITS as MAX_SIMULATOR_QUBITS,
+)
+from app.services.sandbox_runner import SandboxExecutionError, run_circuit_in_sandbox
 from app.services.validation import validate_code
 
 SIMULATOR_ID = "aer_simulator"
-MAX_SIMULATOR_QUBITS = 20
 
 GATE_LABELS = {
     "h": "Hadamard",
@@ -52,53 +58,6 @@ def package_version(distribution: str) -> str:
         return version(distribution)
     except PackageNotFoundError:
         return "unknown"
-
-
-def _restricted_import(
-    name: str,
-    globals: Mapping[str, Any] | None = None,
-    locals: Mapping[str, Any] | None = None,
-    fromlist: Sequence[str] = (),
-    level: int = 0,
-) -> Any:
-    if level != 0:
-        raise ImportError("Relative imports are not allowed in experiment code.")
-    allowed = (
-        name in {"qiskit", "math", "qiskit_aer.noise"}
-        or name.startswith("qiskit.")
-        or name.startswith("qiskit_aer.noise.")
-        or (name == "qiskit_aer" and bool(fromlist) and set(fromlist) <= {"noise"})
-    )
-    if not allowed:
-        raise ImportError(
-            f"This lab only allows importing 'qiskit', 'qiskit_aer.noise', and 'math'. Import of '{name}' is not allowed."
-        )
-    return __import__(name, globals, locals, fromlist, level)
-
-
-_SAFE_BUILTINS = {
-    "None": None,
-    "True": True,
-    "False": False,
-    "abs": abs,
-    "min": min,
-    "max": max,
-    "round": round,
-    "len": len,
-    "range": range,
-    "enumerate": enumerate,
-    "zip": zip,
-    "list": list,
-    "tuple": tuple,
-    "dict": dict,
-    "int": int,
-    "float": float,
-    "str": str,
-    "bool": bool,
-    "sum": sum,
-    "pow": pow,
-    "__import__": _restricted_import,
-}
 
 
 def _format_parameter(param: Any) -> str:
@@ -162,33 +121,20 @@ def describe_circuit(qc: QuantumCircuit) -> tuple[str, list[CircuitOperation]]:
     return description, operations
 
 
-def build_circuit_and_noise_model(code_str: str) -> tuple[QuantumCircuit, NoiseModel | None]:
-    namespace: dict[str, Any] = {"__builtins__": _SAFE_BUILTINS}
+def build_circuit_and_noise_model(
+    code_str: str,
+    *,
+    timeout_seconds: float = DEFAULT_BUILD_TIMEOUT_SECONDS,
+) -> tuple[QuantumCircuit, NoiseModel | None]:
+    report = validate_code(code_str)
+    if not report.is_valid:
+        details = "; ".join(report.errors) if report.errors else "The circuit did not pass safety checks."
+        raise CircuitBuildError(f"This circuit did not pass checks. {details}")
+
     try:
-        exec(code_str, namespace, namespace)  # noqa: S102  # Restricted AST-validated namespace with _SAFE_BUILTINS only
-    except ImportError as exc:
+        return run_circuit_in_sandbox(code_str, timeout_seconds=timeout_seconds)
+    except SandboxExecutionError as exc:
         raise CircuitBuildError(str(exc)) from exc
-    except Exception as exc:
-        raise CircuitBuildError(
-            f"The local simulator could not build this circuit. {exc.__class__.__name__}: {exc}"
-        ) from exc
-
-    qc = namespace.get("qc")
-    if not isinstance(qc, QuantumCircuit):
-        raise CircuitBuildError(
-            "This code did not create a variable named qc that is a Qiskit QuantumCircuit. "
-            "Assign the circuit to qc, then try again."
-        )
-    if qc.num_qubits < 1 or qc.num_qubits > MAX_SIMULATOR_QUBITS:
-        raise CircuitBuildError(
-            f"Local simulator circuits must use between 1 and {MAX_SIMULATOR_QUBITS} qubits "
-            f"(this circuit uses {qc.num_qubits})."
-        )
-
-    raw_noise_model = namespace.get("noise_model")
-    if raw_noise_model is not None and not isinstance(raw_noise_model, NoiseModel):
-        raise CircuitBuildError("If you define noise_model, it must be a Qiskit Aer NoiseModel instance.")
-    return qc, raw_noise_model
 
 
 def build_circuit(code_str: str) -> QuantumCircuit:
