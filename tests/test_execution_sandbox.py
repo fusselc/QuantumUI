@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -924,3 +925,51 @@ def test_platform_limits_advertised_for_current_os() -> None:
         )
     else:
         raise AssertionError(f"PLATFORM_LIMITS[{sys.platform}]={entry} unexpected platform")
+
+
+def test_scrubbed_child_env_uses_runner_temp_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The runner must generate a per-spawn temp home for the scrubbed child so
+    # user-cache resolution (e.g. transpiler plugin entry-point discovery)
+    # cannot fall back to a literal ./~ under the child cwd. Parent HOME /
+    # USERPROFILE values must never be inherited into the child env.
+    monkeypatch.setenv("HOME", "sentinel-parent-home")
+    monkeypatch.setenv("USERPROFILE", "sentinel-parent-userprofile")
+    monkeypatch.setenv("QUANTUMUI_CANARY_SECRET", "canary-never-leak-step3")
+    captured: dict[str, object] = {}
+    fake_proc = MagicMock()
+    fake_proc.communicate.return_value = ('{"ok": true}', "")
+    fake_proc.returncode = 0
+    fake_proc._handle = 0
+
+    def fake_popen(args, **kwargs):
+        captured["env"] = kwargs.get("env")
+        return fake_proc
+
+    with patch("app.services.sandbox_runner.subprocess.Popen", side_effect=fake_popen):
+        with pytest.raises(SandboxExecutionError, match="did not return a serialized circuit"):
+            run_circuit_in_sandbox("from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\n")
+
+    env = captured["env"]
+    assert isinstance(env, dict)
+    assert "canary-never-leak-step3" not in env.values()
+    assert env.get("HOME") not in (None, "sentinel-parent-home")
+    temp_home = Path(str(env["HOME"]))
+    assert temp_home.is_absolute()
+    # TemporaryDirectory context has exited by now: the generated home is gone.
+    assert not temp_home.exists()
+    if sys.platform == "win32":
+        assert env.get("USERPROFILE") == env["HOME"]
+        assert str(env.get("APPDATA", "")).startswith(str(temp_home))
+        assert str(env.get("LOCALAPPDATA", "")).startswith(str(temp_home))
+        assert "sentinel-parent-userprofile" not in env.values()
+
+
+def test_simulate_run_in_tmp_cwd_creates_no_literal_home_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression test for the literal ./~ created by scrubbed-child plugin
+    # cache discovery: a real simulate-mode run (which primes transpile in the
+    # scrubbed child) from a temp cwd must not create a ~ entry there.
+    monkeypatch.chdir(tmp_path)
+    code = "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.h(0)\nqc.measure(0, 0)\n"
+    result = ExecutionService.execute(code, ExecutionConfig(shots=100, seed_simulator=42))
+    assert result.status == ExecutionStatus.COMPLETE
+    assert not (tmp_path / "~").exists()

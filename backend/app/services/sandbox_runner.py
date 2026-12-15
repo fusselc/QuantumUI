@@ -22,6 +22,7 @@ import math
 import os
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -234,28 +235,45 @@ def _run_worker_in_sandbox(
     """Spawn the worker with the given payload and validate its QPY/noise response."""
     payload_json = json.dumps(payload)
 
-    proc = subprocess.Popen(  # noqa: S603  # Fixed sys.executable + internal worker path, shell=False
-        [sys.executable, "-I", str(WORKER_PATH)],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        env=build_scrubbed_env(),
-    )
-    job_handle = _attach_windows_memory_job(proc, memory_limit_bytes=memory_limit_bytes)
+    # Per-spawn temporary home/cache dir for the scrubbed child (U3b follow-up):
+    # the scrubbed env intentionally carries no HOME/USERPROFILE/APPDATA, so
+    # user-cache resolution inside the child (e.g. Qiskit transpiler plugin
+    # entry-point discovery during priming) previously fell back to a literal
+    # relative "~/..." path under the child cwd, creating ./~ in the repo.
+    # Pointing HOME/USERPROFILE/APPDATA/LOCALAPPDATA at a runner-generated temp
+    # dir (never inherited parent values) keeps any such cache inside the temp
+    # tree, which is removed when this context exits on every path (success,
+    # timeout-kill, or error). The daemon cwd is unaffected.
+    with tempfile.TemporaryDirectory(prefix="quantumui-sandbox-home-") as sandbox_home:
+        child_env = build_scrubbed_env()
+        child_env["HOME"] = sandbox_home
+        if sys.platform == "win32":
+            child_env["USERPROFILE"] = sandbox_home
+            child_env["APPDATA"] = str(Path(sandbox_home) / "AppData" / "Roaming")
+            child_env["LOCALAPPDATA"] = str(Path(sandbox_home) / "AppData" / "Local")
 
-    try:
+        proc = subprocess.Popen(  # noqa: S603  # Fixed sys.executable + internal worker path, shell=False
+            [sys.executable, "-I", str(WORKER_PATH)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            env=child_env,
+        )
+        job_handle = _attach_windows_memory_job(proc, memory_limit_bytes=memory_limit_bytes)
+
         try:
-            stdout, stderr = proc.communicate(input=payload_json, timeout=timeout_seconds)
-        except subprocess.TimeoutExpired as exc:
-            proc.kill()
-            proc.communicate()
-            raise SandboxTimeoutError(
-                f"Circuit construction timed out after {timeout_seconds:.1f}s and was terminated safely."
-            ) from exc
-    finally:
-        _close_windows_job(job_handle)
+            try:
+                stdout, stderr = proc.communicate(input=payload_json, timeout=timeout_seconds)
+            except subprocess.TimeoutExpired as exc:
+                proc.kill()
+                proc.communicate()
+                raise SandboxTimeoutError(
+                    f"Circuit construction timed out after {timeout_seconds:.1f}s and was terminated safely."
+                ) from exc
+        finally:
+            _close_windows_job(job_handle)
 
     if len(stdout.encode("utf-8")) > MAX_WORKER_STDOUT_BYTES:
         raise SandboxExecutionError("Circuit output exceeded the local sandbox size limit.")
