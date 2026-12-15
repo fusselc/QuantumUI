@@ -28,8 +28,10 @@ from app.services.sandbox_policy import (
 from app.services.sandbox_runner import (
     WORKER_PATH,
     SandboxExecutionError,
+    _validate_simulation_counts,
     build_scrubbed_env,
     run_circuit_in_sandbox,
+    run_simulation_in_sandbox,
 )
 from app.services.templates import TEMPLATES_CATALOG
 from app.services.validation import validate_code
@@ -247,7 +249,8 @@ def test_runtime_runaway_loop_killed_by_default_timeout() -> None:
         "qc.h(0)\n"
         "qc.measure(0, 0)\n"
     )
-    assert DEFAULT_BUILD_TIMEOUT_SECONDS == 5.0
+    # Raised 5s -> 10s in U3b Unit 3 (Q2 decision): build+simulate share one child budget.
+    assert DEFAULT_BUILD_TIMEOUT_SECONDS == 10.0
     result = ExecutionService.execute(runaway_code, ExecutionConfig(shots=64))
     assert result.status == ExecutionStatus.FAILED
     assert result.raw_result is None
@@ -703,3 +706,145 @@ def test_runner_rejects_malformed_qpy_payloads() -> None:
     with patch("app.services.sandbox_runner.base64.b64decode", return_value=oversized_decoded):
         with pytest.raises(SandboxExecutionError, match="size limit"):
             _run_runner_with_mocked_stdout(small_stdout)
+
+
+def _run_simulation_with_mocked_stdout(stdout: str) -> None:
+    """Drive run_simulation_in_sandbox with a mocked child emitting the given stdout."""
+    fake_proc = MagicMock()
+    fake_proc.communicate.return_value = (stdout, "")
+    fake_proc.returncode = 0
+    fake_proc._handle = 0
+    with patch("app.services.sandbox_runner.subprocess.Popen", return_value=fake_proc):
+        run_simulation_in_sandbox(
+            "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\n",
+            shots=1000,
+            seed_simulator=42,
+            optimization_level=1,
+        )
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"shots": 0, "seed_simulator": 42, "optimization_level": 1},
+        {"shots": 100001, "seed_simulator": 42, "optimization_level": 1},
+        {"shots": True, "seed_simulator": 42, "optimization_level": 1},
+        {"shots": "x", "seed_simulator": 42, "optimization_level": 1},
+        {"shots": 1000, "seed_simulator": -1, "optimization_level": 1},
+        {"shots": 1000, "seed_simulator": True, "optimization_level": 1},
+        {"shots": 1000, "seed_simulator": 2147483648, "optimization_level": 1},
+        {"shots": 1000, "seed_simulator": 42, "optimization_level": -1},
+        {"shots": 1000, "seed_simulator": 42, "optimization_level": 4},
+        {"shots": 1000, "seed_simulator": 42, "optimization_level": True},
+    ],
+)
+def test_simulation_payload_validation_rejects_bad_shots_seed_and_opt_level(kwargs: dict) -> None:
+    # Invalid simulate payloads are rejected in-child against schema bounds
+    # (shots 1..100000, seed 0..2147483647, opt level 0..3; bool is not an int).
+    with pytest.raises(SandboxExecutionError, match="Invalid"):
+        run_simulation_in_sandbox(
+            "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.h(0)\nqc.measure(0, 0)\n",
+            **kwargs,
+        )
+
+
+def test_simulation_counts_validator_rejects_lying_counts() -> None:
+    # Valid counts pass, including spaces inside multi-register bitstring keys.
+    assert _validate_simulation_counts({"00": 600, "11": 400}, shots=1000, num_clbits=2) == {"00": 600, "11": 400}
+    assert _validate_simulation_counts({"0 0": 1000}, shots=1000, num_clbits=2) == {"0 0": 1000}
+
+    bad_cases = [
+        ({"00": 600, "11": 300}, 1000, 2),  # sum != shots
+        ({"00": -1, "11": 1001}, 1000, 2),  # negative count
+        ({"00": True, "11": 999}, 1000, 2),  # bool count
+        ({0: 1000}, 1000, 2),  # non-string key (only reachable via direct call; JSON keys are strings)
+        ({"000": 1, "001": 1, "010": 1, "011": 1, "100": 0}, 4, 3),  # 5 distinct keys > min(shots=4, 2**3)
+        ({"02": 1000}, 1000, 2),  # bad key character
+        ({"0": 1000}, 1000, 2),  # key length != num_clbits
+        ("not-a-dict", 1000, 2),  # counts itself is not a dict
+    ]
+    for counts, shots, num_clbits in bad_cases:
+        with pytest.raises(SandboxExecutionError, match="invalid simulation counts"):
+            _validate_simulation_counts(counts, shots=shots, num_clbits=num_clbits)
+
+
+def test_run_simulation_rejects_lying_counts_from_worker() -> None:
+    bell = QuantumCircuit(2, 2)
+    bell.h(0)
+    bell.cx(0, 1)
+    bell.measure([0, 1], [0, 1])
+    valid_qpy_b64 = base64.b64encode(_qpy_bytes(bell)).decode("ascii")
+
+    def simulation_stdout(counts) -> str:
+        return json.dumps(
+            {
+                "ok": True,
+                "qpy_b64": valid_qpy_b64,
+                "noise_model": None,
+                "counts": counts,
+                "circuit_depth": 3,
+                "transpiled_depth": 3,
+                "elapsed_ms": 1.5,
+                "measured": True,
+            }
+        )
+
+    for lying_counts in ({"00": 600, "11": 300}, {"00": -1, "11": 1001}, {"00": True, "11": 999}, {"0x": 1000}):
+        with pytest.raises(SandboxExecutionError, match="invalid simulation counts"):
+            _run_simulation_with_mocked_stdout(simulation_stdout(lying_counts))
+
+
+def test_direct_repeat_gate_circuit_fails_safely_in_child_simulation() -> None:
+    # Direct repeat() gate circuits cannot run on the original qc (Aer rejects
+    # untranspiled repeat instructions); the failure now surfaces from the child
+    # with the existing plain-English simulator message shape. Running the
+    # transpiled qc instead would risk Unit 1 pin drift and is out of scope.
+    code = "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\nqc.h(0)\nqc = qc.repeat(3)\nqc.measure_all()\n"
+    result = ExecutionService.execute(code, ExecutionConfig(shots=1000, seed_simulator=42))
+    assert result.status == ExecutionStatus.FAILED
+    assert result.raw_result is None
+    assert "The local simulator could not run this circuit" in (result.error_message or "")
+    assert "unknown instruction" in (result.error_message or "")
+
+
+def test_legitimate_20_qubit_measured_circuit_succeeds_under_limits() -> None:
+    # Design spiked in Unit 3 (parent x2 fresh + in-child x2): H on qubit 0 only,
+    # measure all 20 qubits; seeded counts are stable and pinned exactly below.
+    code = "from qiskit import QuantumCircuit\nqc = QuantumCircuit(20, 20)\nqc.h(0)\nqc.measure(range(20), range(20))\n"
+    start = time.perf_counter()
+    result = ExecutionService.execute(code, ExecutionConfig(shots=1000, seed_simulator=42))
+    elapsed_s = time.perf_counter() - start
+    assert elapsed_s < 30.0, f"20-qubit seeded execution elapsed={elapsed_s:.3f}s exceeded generous 30s bound"
+    assert result.status == ExecutionStatus.COMPLETE
+    assert result.raw_result == {"00000000000000000000": 501, "00000000000000000001": 499}
+    assert sum(result.raw_result.values()) == 1000
+    assert result.backend_metadata["circuit_depth"] == 2
+    assert result.backend_metadata["transpiled_depth"] == 2
+
+
+def test_oversized_noisy_circuit_fails_safely_instead_of_hanging() -> None:
+    # Noise is configured, but the appended subcircuit expands past the 5000-op
+    # cap, so the child gate rejects it before noise serialization/simulation
+    # instead of expanding or hanging in the simulator.
+    code = (
+        "from qiskit import QuantumCircuit\n"
+        "from qiskit_aer.noise import NoiseModel, depolarizing_error\n"
+        "inner = QuantumCircuit(1)\nfor _ in range(6000):\n    inner.h(0)\n"
+        "qc = QuantumCircuit(1, 1)\nqc.append(inner.to_instruction(), [0])\nqc.measure(0, 0)\n"
+        "noise_model = NoiseModel()\n"
+        "noise_model.add_all_qubit_quantum_error(depolarizing_error(0.02, 1), ['h'])\n"
+    )
+    timeout_seconds = 10.0
+    start = time.perf_counter()
+    with pytest.raises(SandboxExecutionError, match="at most 5000 operations"):
+        run_simulation_in_sandbox(
+            code,
+            shots=100,
+            seed_simulator=42,
+            optimization_level=1,
+            timeout_seconds=timeout_seconds,
+        )
+    elapsed_s = time.perf_counter() - start
+    assert elapsed_s < timeout_seconds + 3.0, (
+        f"oversized noisy rejection elapsed={elapsed_s:.3f}s exceeded timeout {timeout_seconds}s + slack 3.0s"
+    )

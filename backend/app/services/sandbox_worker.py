@@ -18,6 +18,7 @@ import io
 import json
 import math as _stdlib_math
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,7 @@ if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 
 from app.services.sandbox_policy import (  # noqa: E402
+    DEFAULT_BUILD_TIMEOUT_SECONDS,
     LINUX_MEMORY_HEADROOM_BYTES,
     LINUX_MEMORY_MIN_BYTES,
     MAX_CIRCUIT_OPERATIONS,
@@ -124,6 +126,13 @@ def _instruction_signature(qc: Any) -> tuple[tuple[str, int, int], ...]:
     )
 
 
+def _require_int_in_range(value: Any, *, name: str, minimum: int, maximum: int) -> int:
+    """Validate a simulate-payload integer field against schema bounds (bool is not an int here)."""
+    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+        raise ValueError(f"Invalid {name} in sandbox request.")
+    return value
+
+
 def main() -> int:
     try:
         raw_input = sys.stdin.read()
@@ -131,8 +140,23 @@ def main() -> int:
         code_str = str(request["code"])
         max_qubits = int(request.get("max_qubits", MAX_SIMULATOR_QUBITS))
         max_operations = int(request.get("max_operations", MAX_CIRCUIT_OPERATIONS))
-        timeout_seconds = float(request.get("timeout_seconds", 5.0))
+        timeout_seconds = float(request.get("timeout_seconds", DEFAULT_BUILD_TIMEOUT_SECONDS))
         linux_headroom = int(request.get("linux_memory_headroom_bytes", LINUX_MEMORY_HEADROOM_BYTES))
+        simulate = request.get("simulate", False)
+        if not isinstance(simulate, bool):
+            raise ValueError("Invalid simulate flag in sandbox request.")
+        shots: int | None = None
+        seed_simulator: int | None = None
+        optimization_level: int | None = None
+        if simulate:
+            # Bounds mirror schemas.ExecutionConfig / TranspilerSettings exactly.
+            shots = _require_int_in_range(request.get("shots"), name="shots", minimum=1, maximum=100000)
+            seed_raw = request.get("seed_simulator")
+            if seed_raw is not None:
+                seed_simulator = _require_int_in_range(seed_raw, name="seed_simulator", minimum=0, maximum=2147483647)
+            optimization_level = _require_int_in_range(
+                request.get("optimization_level"), name="optimization_level", minimum=0, maximum=3
+            )
     except Exception as exc:
         _emit({"ok": False, "error_type": "InvalidRequest", "error": f"Invalid sandbox worker request: {exc}"})
         return 1
@@ -152,6 +176,40 @@ def main() -> int:
 
         noise_model_cls = _NoiseModel
         serialize_noise_fn = _serialize_noise_model
+
+    transpile_fn: Any = None
+    aer_simulator_cls: Any = None
+    deserialize_noise_fn: Any = None
+    if simulate:
+        # Prime transpiler/Aer lazy loading BEFORE POSIX limits and the audit
+        # tripwire (U3b Unit 3 spike gate): post-tripwire transpile otherwise
+        # fails plugin loading and Aer may lazy-load on first run. This mirrors
+        # the scipy pre-import above; user code still runs only after
+        # _install_audit_tripwire(). Build-only mode skips priming entirely.
+        import scipy.linalg  # noqa: F401
+        from qiskit import transpile as _transpile
+        from qiskit_aer import AerSimulator as _AerSimulator
+        from qiskit_aer.noise import NoiseModel as _PrimeNoiseModel
+        from qiskit_aer.noise import depolarizing_error as _prime_depolarizing_error
+
+        from app.services.noise_serialization import deserialize_noise_model as _deserialize_noise_model
+
+        transpile_fn = _transpile
+        aer_simulator_cls = _AerSimulator
+        deserialize_noise_fn = _deserialize_noise_model
+
+        _prime_qc = QuantumCircuit(1, 1)
+        _prime_qc.h(0)
+        _prime_qc.measure(0, 0)
+        transpile_fn(_prime_qc, aer_simulator_cls(), optimization_level=0)
+        if optimization_level != 0:
+            transpile_fn(_prime_qc, aer_simulator_cls(), optimization_level=optimization_level)
+        aer_simulator_cls(seed_simulator=0).run(_prime_qc, shots=1).result().get_counts()
+        _prime_noise_model = _PrimeNoiseModel()
+        _prime_noise_model.add_all_qubit_quantum_error(_prime_depolarizing_error(0.02, 1), ["h"])
+        aer_simulator_cls(noise_model=_prime_noise_model, seed_simulator=0).run(
+            _prime_qc, shots=8
+        ).result().get_counts()
 
     exports = load_allowed_symbol_exports(include_noise=include_noise, max_qubits=max_qubits)
     safe_builtins = build_safe_builtins(exports)
@@ -294,6 +352,59 @@ def main() -> int:
             )
             return 0
 
+    simulation_payload: dict[str, Any] = {}
+    if simulate and shots is not None and optimization_level is not None:
+        # Simulate mode (Unit 3): replicate the parent ExecutionService rules
+        # exactly, in-child. The ORIGINAL qc is run (transpile is only for
+        # transpiled_depth), preserving seeded counts/depths pinned in Unit 1.
+        noise_enabled = raw_noise_model is not None and not raw_noise_model.is_ideal()
+        circuit_depth = qc.depth()
+        measured = any(instruction.operation.name == "measure" for instruction in qc.data)
+        opt_level = 0 if noise_enabled else optimization_level
+        try:
+            transpiled_depth = transpile_fn(qc, aer_simulator_cls(), optimization_level=opt_level).depth()
+        except Exception as exc:
+            _emit(
+                {
+                    "ok": False,
+                    "error_type": exc.__class__.__name__,
+                    "error": f"The local simulator could not run this circuit. {exc.__class__.__name__}: {exc}",
+                }
+            )
+            return 0
+
+        sim_counts: dict[str, int] = {}
+        sim_elapsed_ms = 0.0
+        if measured and qc.num_clbits > 0:
+            try:
+                sim_kwargs: dict[str, Any] = {}
+                if noise_enabled:
+                    sim_kwargs["noise_model"] = deserialize_noise_fn(serialized_noise)
+                if seed_simulator is not None:
+                    sim_kwargs["seed_simulator"] = seed_simulator
+                sim_start = time.perf_counter()
+                sim_job = aer_simulator_cls(**sim_kwargs).run(qc, shots=shots)
+                raw_sim_counts = sim_job.result().get_counts()
+                sim_elapsed_ms = (time.perf_counter() - sim_start) * 1000.0
+                sim_counts = {str(bitstring): int(count) for bitstring, count in raw_sim_counts.items()}
+            except Exception as exc:
+                _emit(
+                    {
+                        "ok": False,
+                        "error_type": exc.__class__.__name__,
+                        "error": f"The local simulator could not run this circuit. {exc.__class__.__name__}: {exc}",
+                    }
+                )
+                return 0
+
+        simulation_payload = {
+            "counts": sim_counts,
+            "circuit_depth": circuit_depth,
+            "transpiled_depth": transpiled_depth,
+            "elapsed_ms": sim_elapsed_ms,
+            "measured": measured,
+        }
+
     try:
         qpy_buf = io.BytesIO()
         qpy.dump(qc, qpy_buf)
@@ -308,7 +419,7 @@ def main() -> int:
         )
         return 0
 
-    _emit({"ok": True, "qpy_b64": qpy_b64, "noise_model": serialized_noise})
+    _emit({"ok": True, "qpy_b64": qpy_b64, "noise_model": serialized_noise, **simulation_payload})
     return 0
 
 

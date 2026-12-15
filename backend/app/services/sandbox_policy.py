@@ -14,7 +14,11 @@ from typing import Any
 
 MAX_SIMULATOR_QUBITS = 20
 MAX_CIRCUIT_OPERATIONS = 5000
-DEFAULT_BUILD_TIMEOUT_SECONDS = 5.0
+# Single child wall-clock budget shared by build-only and simulate modes. Raised
+# 5s -> 10s in U3b Unit 3 per the Q2 coordinator decision: simulate mode now also
+# transpiles and runs Aer in the child, and cold import+transpile+run measured
+# ~2.08s median (external ~2.29s) on the dev machine before priming.
+DEFAULT_BUILD_TIMEOUT_SECONDS = 10.0
 WINDOWS_MEMORY_LIMIT_BYTES = 512 * 1024 * 1024
 LINUX_MEMORY_HEADROOM_BYTES = 384 * 1024 * 1024
 LINUX_MEMORY_MIN_BYTES = 1024 * 1024 * 1024
