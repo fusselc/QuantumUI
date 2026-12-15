@@ -244,11 +244,18 @@ def run_circuit_in_sandbox(
 
     try:
         qpy_bytes = base64.b64decode(qpy_b64, validate=True)
+    except Exception as exc:
+        raise SandboxExecutionError(f"Could not deserialize validated QPY circuit: {exc}") from exc
+
+    if len(qpy_bytes) > MAX_WORKER_STDOUT_BYTES:
+        raise SandboxExecutionError("Serialized circuit exceeded the local sandbox size limit.")
+
+    try:
         circuits = qpy.load(io.BytesIO(qpy_bytes))
     except Exception as exc:
         raise SandboxExecutionError(f"Could not deserialize validated QPY circuit: {exc}") from exc
 
-    if not circuits or not isinstance(circuits[0], QuantumCircuit):
+    if not circuits or len(circuits) != 1 or not isinstance(circuits[0], QuantumCircuit):
         raise SandboxExecutionError("Sandbox worker returned an empty or invalid QPY circuit.")
 
     qc = circuits[0]

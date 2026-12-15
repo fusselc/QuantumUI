@@ -117,6 +117,13 @@ def _emit(payload: dict[str, Any]) -> None:
     sys.stdout.flush()
 
 
+def _instruction_signature(qc: Any) -> tuple[tuple[str, int, int], ...]:
+    """Structural signature of a circuit's instructions used for decompose fixpoint checks."""
+    return tuple(
+        (instruction.operation.name, len(instruction.qubits), len(instruction.clbits)) for instruction in qc.data
+    )
+
+
 def main() -> int:
     try:
         raw_input = sys.stdin.read()
@@ -215,6 +222,49 @@ def main() -> int:
                 "error": (
                     f"Local simulator circuits may contain at most {max_operations} operations "
                     f"(this circuit has {qc.size()})."
+                ),
+            }
+        )
+        return 0
+
+    # Expanded-size gate: the top-level qc.size() check above misses gates whose
+    # definitions expand to many elementary operations (e.g. a subcircuit appended
+    # as a single instruction, or nested repeat() gates). Repeatedly decompose in
+    # this child and reject once the expanded size exceeds the cap, checking after
+    # every pass so materialization stays bounded near the cap. A transpile-based
+    # count was spiked first, but transpile(..., AerSimulator(), ...) after the
+    # audit tripwire is armed fails in-child (transpiler plugin loading is blocked
+    # by the tripwire), so this decompose-based count ships instead; decomposing
+    # also handles unbound Parameter circuits on the build-only path. The tripwire
+    # itself is unchanged and was armed before user code ran above.
+    try:
+        expanded_qc = qc
+        while True:
+            decomposed_qc = expanded_qc.decompose()
+            if decomposed_qc.size() > max_operations:
+                _emit(
+                    {
+                        "ok": False,
+                        "error_type": "OperationLimit",
+                        "error": (
+                            f"Local simulator circuits may contain at most {max_operations} operations "
+                            f"(this circuit expands to more than {max_operations} operations)."
+                        ),
+                    }
+                )
+                return 0
+            if _instruction_signature(decomposed_qc) == _instruction_signature(expanded_qc):
+                break
+            expanded_qc = decomposed_qc
+    except Exception as exc:
+        _emit(
+            {
+                "ok": False,
+                "error_type": "OperationLimit",
+                "error": (
+                    f"Local simulator circuits may contain at most {max_operations} operations "
+                    f"(this circuit's expanded operations could not be counted safely: "
+                    f"{exc.__class__.__name__})."
                 ),
             }
         )

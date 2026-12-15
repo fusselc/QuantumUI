@@ -1,4 +1,7 @@
 import ast
+import base64
+import io
+import json
 import os
 import subprocess
 import sys
@@ -7,7 +10,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from app.models.schemas import ExecutionConfig, ExecutionStatus, NoiseMetadata
-from app.services.execution import CircuitBuildError, ExecutionService, build_circuit_and_noise_model
+from app.services.execution import (
+    CircuitBuildError,
+    ExecutionService,
+    build_circuit_and_noise_model,
+    describe_circuit_code,
+)
 from app.services.noise_serialization import deserialize_noise_model, serialize_noise_model
 from app.services.sandbox_policy import (
     DEFAULT_BUILD_TIMEOUT_SECONDS,
@@ -25,7 +33,7 @@ from app.services.sandbox_runner import (
 )
 from app.services.templates import TEMPLATES_CATALOG
 from app.services.validation import validate_code
-from qiskit import QuantumCircuit, QuantumRegister
+from qiskit import QuantumCircuit, QuantumRegister, qpy
 from qiskit_aer.noise import NoiseModel, ReadoutError, amplitude_damping_error, depolarizing_error, phase_damping_error
 
 
@@ -511,3 +519,187 @@ def test_template_catalog_codes_contain_no_repeat_or_power_attributes() -> None:
             node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute) and node.attr in {"repeat", "power"}
         )
         assert offenders == [], f"template '{template_id}' contains repeat/power attribute(s): {offenders}"
+
+
+def _run_runner_with_mocked_stdout(stdout: str) -> None:
+    """Drive run_circuit_in_sandbox with a mocked child emitting the given stdout."""
+    fake_proc = MagicMock()
+    fake_proc.communicate.return_value = (stdout, "")
+    fake_proc.returncode = 0
+    fake_proc._handle = 0
+    with patch("app.services.sandbox_runner.subprocess.Popen", return_value=fake_proc):
+        run_circuit_in_sandbox("from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\n")
+
+
+def _qpy_bytes(circuits) -> bytes:
+    buffer = io.BytesIO()
+    qpy.dump(circuits, buffer)
+    return buffer.getvalue()
+
+
+def _qpy_stdout(payload: bytes) -> str:
+    return json.dumps({"ok": True, "qpy_b64": base64.b64encode(payload).decode("ascii"), "noise_model": None})
+
+
+@pytest.mark.parametrize(
+    ("case_name", "code"),
+    [
+        (
+            "repeat_huge",
+            "from qiskit import QuantumCircuit\n"
+            "qc = QuantumCircuit(1, 1)\nqc.h(0)\nqc.measure(0, 0)\nqc = qc.repeat(10**9)\n",
+        ),
+        (
+            "repeat_dynamic_pow",
+            "from qiskit import QuantumCircuit\n"
+            "n = pow(10, 9)\nqc = QuantumCircuit(1, 1)\nqc.h(0)\nqc.measure(0, 0)\nqc = qc.repeat(n)\n",
+        ),
+        (
+            "repeat_nested_x30",
+            "from qiskit import QuantumCircuit\n"
+            "qc = QuantumCircuit(1)\nqc.h(0)\nfor _ in range(30):\n    qc = qc.repeat(2)\n",
+        ),
+        (
+            "power_hgate_huge",
+            "from qiskit import QuantumCircuit\nfrom qiskit.circuit.library import HGate\n"
+            "qc = QuantumCircuit(1, 1)\nqc.append(HGate().power(10**9), [0])\nqc.measure(0, 0)\n",
+        ),
+    ],
+)
+def test_huge_repeat_and_power_factors_fail_safely_within_timeout(case_name: str, code: str) -> None:
+    # Huge repeat/power factors must fail safely in the child (child timeout,
+    # memory cap, or a construction error such as a non-unitary powered gate)
+    # and the parent must regain control promptly. SandboxTimeoutError is a
+    # subclass of SandboxExecutionError, so this covers both outcomes.
+    # timeout_seconds is the child budget; the +3s slack is CI-tolerant headroom
+    # for child spawn/kill overhead on slow runners (locally these cases return
+    # at ~2.0s). Elapsed is reported in the assertion message on failure.
+    timeout_seconds = 2.0
+    slack_seconds = 3.0
+    start = time.perf_counter()
+    with pytest.raises(SandboxExecutionError):
+        run_circuit_in_sandbox(code, timeout_seconds=timeout_seconds)
+    elapsed_s = time.perf_counter() - start
+    assert elapsed_s < timeout_seconds + slack_seconds, (
+        f"case '{case_name}' elapsed={elapsed_s:.3f}s exceeded timeout {timeout_seconds}s + slack {slack_seconds}s"
+    )
+
+
+def test_expanded_inner_circuit_over_operation_cap_rejected_in_child() -> None:
+    # Top-level size is 2 (one appended instruction + measure), but the appended
+    # subcircuit expands to 6000 operations; the child expanded-size gate rejects it.
+    code = (
+        "from qiskit import QuantumCircuit\n"
+        "inner = QuantumCircuit(1)\nfor _ in range(6000):\n    inner.h(0)\n"
+        "qc = QuantumCircuit(1, 1)\nqc.append(inner.to_instruction(), [0])\nqc.measure(0, 0)\n"
+    )
+    timeout_seconds = 5.0
+    start = time.perf_counter()
+    with pytest.raises(SandboxExecutionError, match="at most 5000 operations"):
+        run_circuit_in_sandbox(code, timeout_seconds=timeout_seconds)
+    elapsed_s = time.perf_counter() - start
+    assert elapsed_s < timeout_seconds + 3.0, (
+        f"expanded-gate rejection elapsed={elapsed_s:.3f}s exceeded timeout {timeout_seconds}s + slack 3.0s"
+    )
+
+
+def test_small_repeat3_builds_in_sandbox_and_compose_pattern_executes() -> None:
+    # A direct repeat(3) circuit builds in the sandbox under the expanded-size gate.
+    build_code = "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\nqc.h(0)\nqc = qc.repeat(3)\n"
+    qc, noise_model = run_circuit_in_sandbox(build_code, timeout_seconds=5.0)
+    assert noise_model is None
+    assert qc.num_qubits == 1
+    assert qc.size() == 3
+
+    # The compose pattern completes through ExecutionService with deterministic
+    # counts. Direct repeat-gate execution on the parent simulator is deferred
+    # to Unit 3 (transpile moves in-child there): Aer rejects untranspiled
+    # repeat instructions in the parent today (spiked in Unit 2).
+    compose_code = (
+        "from qiskit import QuantumCircuit\n"
+        "base = QuantumCircuit(1)\nbase.h(0)\n"
+        "qc = QuantumCircuit(1, 1)\nqc.compose(base.repeat(3), qubits=[0])\nqc.measure(0, 0)\n"
+    )
+    result = ExecutionService.execute(compose_code, ExecutionConfig(shots=1000, seed_simulator=42))
+    assert result.status == ExecutionStatus.COMPLETE
+    assert result.raw_result == {"0": 1000}
+    assert sum(result.raw_result.values()) == 1000
+
+
+def test_small_power2_succeeds_through_execution_service() -> None:
+    # XGate().power(2) is the identity (X^2 = I), so counts are deterministically all "0".
+    code = (
+        "from qiskit import QuantumCircuit\nfrom qiskit.circuit.library import XGate\n"
+        "qc = QuantumCircuit(1, 1)\nqc.append(XGate().power(2), [0])\nqc.measure(0, 0)\n"
+    )
+    result = ExecutionService.execute(code, ExecutionConfig(shots=1000, seed_simulator=42))
+    assert result.status == ExecutionStatus.COMPLETE
+    assert result.raw_result == {"0": 1000}
+    assert sum(result.raw_result.values()) == 1000
+
+
+def test_unbound_parameter_circuit_builds_via_describe_path() -> None:
+    # The child expanded-size gate must not break unbound-Parameter circuits on
+    # the build-only describe path.
+    code = (
+        "from qiskit import QuantumCircuit\nfrom qiskit.circuit import Parameter\n"
+        'theta = Parameter("theta")\nqc = QuantumCircuit(1, 1)\nqc.rx(theta, 0)\nqc.measure(0, 0)\n'
+    )
+    description, operations = describe_circuit_code(code)
+    assert "RX(theta)" in description
+    assert operations[0].name == "rx"
+
+
+def test_runner_rejects_malformed_qpy_payloads() -> None:
+    small = QuantumCircuit(1, 1)
+    small.h(0)
+    small.measure(0, 0)
+    valid_bytes = _qpy_bytes(small)
+
+    # Truncated real QPY.
+    with pytest.raises(SandboxExecutionError, match="deserialize validated QPY"):
+        _run_runner_with_mocked_stdout(_qpy_stdout(valid_bytes[: len(valid_bytes) // 2]))
+
+    # Non-QPY bytes.
+    with pytest.raises(SandboxExecutionError, match="deserialize validated QPY"):
+        _run_runner_with_mocked_stdout(_qpy_stdout(b"definitely not a qpy payload"))
+
+    # Wrong QPY version byte (offset 6, immediately after the 6-byte magic).
+    # Constructed only when the current header layout matches that assumption.
+    if len(valid_bytes) > 6 and valid_bytes[:6] == b"QISKIT":
+        mutated = bytearray(valid_bytes)
+        mutated[6] = 0xFF
+        with pytest.raises(SandboxExecutionError, match="deserialize validated QPY"):
+            _run_runner_with_mocked_stdout(_qpy_stdout(bytes(mutated)))
+
+    # Empty circuit list.
+    with pytest.raises(SandboxExecutionError, match="empty or invalid"):
+        _run_runner_with_mocked_stdout(_qpy_stdout(_qpy_bytes([])))
+
+    # More than one circuit.
+    with pytest.raises(SandboxExecutionError, match="empty or invalid"):
+        _run_runner_with_mocked_stdout(_qpy_stdout(_qpy_bytes([small, small])))
+
+    # More than 20 qubits (post-load qubit check).
+    too_wide = QuantumCircuit(21, 21)
+    too_wide.h(0)
+    too_wide.measure(0, 0)
+    with pytest.raises(SandboxExecutionError, match="between 1 and 20 qubits"):
+        _run_runner_with_mocked_stdout(_qpy_stdout(_qpy_bytes(too_wide)))
+
+    # More than 5000 top-level operations (post-load operation check).
+    too_many_ops = QuantumCircuit(1, 1)
+    for _ in range(5001):
+        too_many_ops.h(0)
+    too_many_ops.measure(0, 0)
+    with pytest.raises(SandboxExecutionError, match="at most 5000 operations"):
+        _run_runner_with_mocked_stdout(_qpy_stdout(_qpy_bytes(too_many_ops)))
+
+    # Decoded-length cap before qpy.load (defense in depth behind the stdout cap):
+    # a small mocked stdout whose decoded bytes exceed the cap must be rejected
+    # by size without ever reaching the QPY parser.
+    small_stdout = _qpy_stdout(b"AAAA")
+    oversized_decoded = b"x" * (MAX_WORKER_STDOUT_BYTES + 1)
+    with patch("app.services.sandbox_runner.base64.b64decode", return_value=oversized_decoded):
+        with pytest.raises(SandboxExecutionError, match="size limit"):
+            _run_runner_with_mocked_stdout(small_stdout)
