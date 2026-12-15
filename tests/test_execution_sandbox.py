@@ -1,10 +1,12 @@
+import ast
 import os
 import subprocess
 import sys
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
-from app.models.schemas import ExecutionConfig, ExecutionStatus
+from app.models.schemas import ExecutionConfig, ExecutionStatus, NoiseMetadata
 from app.services.execution import CircuitBuildError, ExecutionService, build_circuit_and_noise_model
 from app.services.noise_serialization import deserialize_noise_model, serialize_noise_model
 from app.services.sandbox_policy import (
@@ -21,6 +23,7 @@ from app.services.sandbox_runner import (
     build_scrubbed_env,
     run_circuit_in_sandbox,
 )
+from app.services.templates import TEMPLATES_CATALOG
 from app.services.validation import validate_code
 from qiskit import QuantumCircuit, QuantumRegister
 from qiskit_aer.noise import NoiseModel, ReadoutError, amplitude_damping_error, depolarizing_error, phase_damping_error
@@ -408,3 +411,103 @@ def test_sandbox_runner_defends_against_malformed_worker_output() -> None:
         _run_with_mocked_output('{"ok": true}')
     with pytest.raises(SandboxExecutionError, match="deserialize validated QPY"):
         _run_with_mocked_output('{"ok": true, "qpy_b64": "!!!not-base64!!!"}')
+
+
+def test_seeded_ideal_coin_flipper_pinned_baseline_exact() -> None:
+    # Pinned BEFORE any production change for the U3b sandbox simulation move.
+    # Later units must reproduce these values EXACTLY (not approximately).
+    # Shots/seed mirror tests/test_execution.py seeded noisy Bell (1000 / 42).
+    code = TEMPLATES_CATALOG["coin-flipper"].qiskit_code
+    config = ExecutionConfig(shots=1000, seed_simulator=42)
+
+    start = time.perf_counter()
+    first = ExecutionService.execute(code, config)
+    elapsed_s = time.perf_counter() - start
+    # Generous, slow-CI-tolerant bound only; this is not a performance gate.
+    assert elapsed_s < 30.0, f"seeded ideal execution elapsed={elapsed_s:.3f}s exceeded generous 30s bound"
+    second = ExecutionService.execute(code, config)
+
+    expected_noise_metadata = NoiseMetadata(
+        enabled=False,
+        noise_instructions=[],
+        noise_qubits=[],
+        basis_gates=[],
+        summary="Ideal noiseless local Aer simulation.",
+    )
+    expected_noise_model = {
+        "enabled": False,
+        "noise_instructions": [],
+        "noise_qubits": [],
+        "basis_gates": [],
+        "summary": "Ideal noiseless local Aer simulation.",
+    }
+
+    assert first.status == ExecutionStatus.COMPLETE
+    assert second.status == ExecutionStatus.COMPLETE
+    assert first.raw_result == {"0": 514, "1": 486}
+    assert first.noise_metadata == expected_noise_metadata
+    assert first.noise_metadata.dump_dict() == expected_noise_model
+    assert first.backend_metadata["noise_model"] == expected_noise_model
+    assert first.backend_metadata["circuit_depth"] == 2
+    assert first.backend_metadata["transpiled_depth"] == 2
+
+    assert second.raw_result == first.raw_result
+    assert second.noise_metadata == first.noise_metadata
+    assert second.backend_metadata["noise_model"] == first.backend_metadata["noise_model"]
+    assert second.backend_metadata["circuit_depth"] == first.backend_metadata["circuit_depth"]
+    assert second.backend_metadata["transpiled_depth"] == first.backend_metadata["transpiled_depth"]
+
+
+def test_seeded_noisy_bell_pinned_baseline_exact() -> None:
+    # Pinned BEFORE any production change for the U3b sandbox simulation move.
+    # Later units must reproduce these values EXACTLY (not approximately).
+    # Shots/seed mirror tests/test_execution.py seeded noisy Bell (1000 / 42),
+    # and the template gates/noise were verified in Unit 1 capture to produce
+    # identical counts/depths/noise_model to that inline circuit.
+    code = TEMPLATES_CATALOG["noisy-bell-depolarizing"].qiskit_code
+    config = ExecutionConfig(shots=1000, seed_simulator=42)
+
+    first = ExecutionService.execute(code, config)
+    second = ExecutionService.execute(code, config)
+
+    expected_noise_metadata = NoiseMetadata(
+        enabled=True,
+        noise_instructions=["cx", "h"],
+        noise_qubits=[],
+        basis_gates=["cx", "h", "id", "rz", "sx"],
+        summary="Local Aer NoiseModel active on instructions: cx, h.",
+    )
+    expected_noise_model = {
+        "enabled": True,
+        "noise_instructions": ["cx", "h"],
+        "noise_qubits": [],
+        "basis_gates": ["cx", "h", "id", "rz", "sx"],
+        "summary": "Local Aer NoiseModel active on instructions: cx, h.",
+    }
+
+    assert first.status == ExecutionStatus.COMPLETE
+    assert second.status == ExecutionStatus.COMPLETE
+    assert first.raw_result == {"00": 491, "01": 23, "10": 14, "11": 472}
+    assert first.noise_metadata == expected_noise_metadata
+    assert first.noise_metadata.dump_dict() == expected_noise_model
+    assert first.backend_metadata["noise_model"] == expected_noise_model
+    assert first.backend_metadata["circuit_depth"] == 3
+    assert first.backend_metadata["transpiled_depth"] == 3
+
+    assert second.raw_result == first.raw_result
+    assert second.noise_metadata == first.noise_metadata
+    assert second.backend_metadata["noise_model"] == first.backend_metadata["noise_model"]
+    assert second.backend_metadata["circuit_depth"] == first.backend_metadata["circuit_depth"]
+    assert second.backend_metadata["transpiled_depth"] == first.backend_metadata["transpiled_depth"]
+
+
+def test_template_catalog_codes_contain_no_repeat_or_power_attributes() -> None:
+    # Parse each template's actual qiskit_code string (comments are not code
+    # and are ignored by the parser) and reject repeat/power attribute use,
+    # e.g. qc.repeat(...) or gate.power(...).
+    for template_id, template in TEMPLATES_CATALOG.items():
+        tree = ast.parse(template.qiskit_code)
+        offenders = sorted(
+            node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute) and node.attr in {"repeat", "power"}
+        )
+        assert offenders == [], f"template '{template_id}' contains repeat/power attribute(s): {offenders}"
