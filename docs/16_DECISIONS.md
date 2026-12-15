@@ -80,6 +80,18 @@ Context: `06_ARCHITECTURE.md` describes independent services (API Gateway, Orche
 Decision: Package QuantumUI's backend services for local and self-hosted deployments as clean, decoupled Python modules inside a single FastAPI application (`backend/app/`), while enforcing the same internal service boundaries, adapter protocols, and orchestration escalation guards defined in `06_ARCHITECTURE.md` and `09_BACKEND.md`.
 Consequences: Keeps local installation simple (`uvicorn` or `docker-compose`) while preserving clean seams so individual services can be extracted for a future multi-tenant hosted deployment without rewriting core workflows.
 
+### [DEC-008] Local-mode defense-in-depth subprocess sandbox for circuit building
+
+Date: 2026-12-14
+Status: Accepted
+Context: Phase 0 security review identified that `backend/app/services/execution.py` previously executed validated Qiskit code via in-process `exec()` inside the FastAPI server worker with module-prefix allowlisting (`qiskit.*`), no timeout, and no process isolation. Because `qiskit.*` submodules expose non-underscore re-exports and file-I/O helpers (such as `qiskit.qasm2.os` and `QuantumCircuit.from_qasm_file`), user-edited code could read host files or environment variables or hang/OOM the server. At the same time, QuantumUI's local single-user lab must run cross-platform on Windows, macOS, and Linux without requiring Docker.
+Decision: Implement hardened Option A defense-in-depth for **local single-user mode only**:
+- Replace module-prefix allowlisting with a closed symbol proxy allowlist (`sandbox_policy.py`) exposing only read-only `FrozenModuleProxy` objects and pre-allocation qubit guards — never raw module objects — shared by both `validation.py` and the worker, with `build_circuit_and_noise_model()` self-validating before spawning any worker.
+- Ban Qiskit file-I/O (`from_qasm_file`, `qasm2.load`/`dump`, `draw` with filename/kwargs, save/load helpers), format-string attribute traversal (`format`/`format_map`), dangerous names/attributes, and `while` loops in AST.
+- Execute circuit construction in a short-lived `python -I` child process (`sandbox_runner.py` / `sandbox_worker.py`) with a scrubbed environment (zero inherited app secrets), a hard 5s wall-clock timeout, OS-supported memory/CPU caps (Windows: 512 MiB Win32 Job Object + kill-on-close; Linux: `RLIMIT_AS` post-import `max(1024 MiB, VmSize + 384 MiB)` + `RLIMIT_CPU`; macOS: `RLIMIT_CPU` only, as Mach VM does not reliably enforce `RLIMIT_AS`), and a `sys.addaudithook` tripwire for `open`/`socket`/`subprocess`/`ctypes`.
+- Return only validated QPY circuit bytes and a pure-JSON Kraus/ReadoutError `NoiseModel` dict over stdout (never `pickle`).
+Consequences: Substantially reduces local-mode blast radius without adding runtime dependencies or requiring Docker. This design is explicitly **defense-in-depth for local mode only, not a complete OS/VM sandbox** (Python audit hooks are a tripwire, not a security boundary against native C/C++ extensions, and macOS lacks `RLIMIT_AS` memory enforcement). **Hosted multi-tenant deployments MUST implement Option C container/OS isolation** (ephemeral `--network=none --read-only` containers or Linux `nsjail`/`bubblewrap` with cgroup limits) before accepting untrusted multi-user code.
+
 ## Maintaining This Log
 
 Add a new entry for any decision that changes a documented default, a public interface, a safety boundary, or a sharing/consent behavior. Superseding an old decision requires updating its status and linking the new entry, never silently deleting history.

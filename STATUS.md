@@ -40,14 +40,14 @@ QuantumUI/
 │   ├── main.py                     # FastAPI app, CORS, RFC 9457 error handling
 │   ├── api/router.py               # /v1/templates, /v1/experiments, /v1/providers
 │   ├── models/schemas.py           # Pydantic schemas
-│   └── services/                   # validation, generation, execution, explanation, store, export, templates
+│   └── services/                   # validation, generation, execution, sandbox_policy, sandbox_runner, sandbox_worker, noise_serialization, explanation, store, export, templates
 ├── frontend/src/
 │   ├── api/client.ts               # Typed API client
 │   ├── types/index.ts              # Shared TypeScript interfaces
 │   ├── utils/lineDiff.ts           # Pure-TypeScript LCS line diff helper
 │   ├── styles/                     # WCAG 2.2 AA design tokens
 │   └── components/                 # StatusBadge, PromptBox, TemplateCard, CircuitVisualizer, CodePanel, CodeDiffPanel, ExecutionControlBar, ResultPanel, ResultComparisonPanel, SharingPanel
-├── tests/                          # Backend pytest suite (test_api, test_ci_guards, test_execution, test_generation, test_golden_eval, test_store_and_export, test_validation) + evals/ (golden_prompts.json, runner.py)
+├── tests/                          # Backend pytest suite (test_api, test_ci_guards, test_execution, test_execution_sandbox, test_generation, test_golden_eval, test_store_and_export, test_validation) + evals/ (golden_prompts.json, runner.py)
 └── docs/                           # Reference specs (00_PROJECT.md .. 21_FRONTEND.md) & reviews/
 ```
 
@@ -61,14 +61,14 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 
 ## Open Phase 0 Risks
 
-- **In-process `exec()` circuit builder lacks process isolation, timeout caps, and symbol-level import sandboxing (`backend/app/services/execution.py`):** Today `build_circuit_and_noise_model()` runs validated Python code inside the FastAPI server worker via `exec(code_str, namespace, namespace)` with `_SAFE_BUILTINS` (22 entries) and module-prefix allowlisting (`qiskit.*`, `qiskit_aer.noise.*`, `math`), with no wall-clock/CPU/memory timeout and no process isolation. Because `qiskit.*` submodules re-export non-underscore stdlib modules and file-I/O APIs (verified: `qiskit.qasm2.os` is exposed, and `QuantumCircuit.from_qasm_file` / `qiskit.qasm2.load` read local files), user-edited code passing AST checks can currently bypass file, environment-variable, or process boundaries or hang the server process. **Tracked remediation:** Unit `U3` (`feature/execution-sandbox`).
+- **Local-mode execution sandbox is defense-in-depth only — multi-tenant hosting requires OS/container isolation (`DEC-008`):** Unit `U3` (`feature/execution-sandbox`) eliminated in-process `exec()` in `backend/app/services/execution.py` and added closed symbol proxies, AST file-I/O/attribute bans, a scrubbed-env `python -I` subprocess with 5s timeout, Windows Job Object / Linux `RLIMIT_AS` memory caps, QPY/JSON-only return data, and a `sys.addaudithook` tripwire. Residual limitations: `sys.addaudithook` is a tripwire (not a boundary against native C/C++ extensions), macOS Mach VM does not enforce `RLIMIT_AS`, and QPY loading + Aer simulation still run in the parent process. **Gate:** Hosted multi-tenant mode MUST implement Option C (`--network=none --read-only` container or `nsjail`/`bubblewrap`) before serving untrusted multi-user traffic.
 
 ## Active Task Queue (Phase 0 Exit & Phase 1 Gap-Closing)
 
 1. ~~**U0 (`docs/phase0-consistency`):** Resolve doc cross-reference errors, remove `[web:NNN]` placeholders, align `00_PROJECT.md`/`13_API.md` scope, add `SECURITY.md` and Phase 0 architecture review, record `DEC-006`/`DEC-007`, and re-baseline `STATUS.md`/`18_CHANGELOG.md`.~~ *(Completed)*
 2. ~~**U1 (`chore/repo-hygiene`):** Add `.pre-commit-config.yaml`, `.gitleaks.toml`, `.dockerignore`, CI `secret-scan` and `docker-build` jobs, tighten ruff/mypy checks, harden `.gitignore`, consolidate root `pyproject.toml`/`requirements.txt`, delete `backend/` duplicates, and document secrets handling.~~ *(Completed)*
 3. ~~**U2 (`chore/ci-hardening`):** Normalize Python formatting with `ruff format`, add `pytest-cov` baseline floor (`83%`, measured `83.82%`), enforce `QUANTUMUI_HARDWARE_ENABLED="false"` + `pytest -m "not hardware"`, add `tests/test_ci_guards.py`, and document the Phase 0 `exec()` sandboxing risk.~~ *(Completed)*
-4. **U3 (`feature/execution-sandbox`):** Isolate circuit construction from the FastAPI server process — replace `qiskit.*` prefix imports with strict symbol-only import proxies, ban Qiskit file-I/O methods, run execution in a scrubbed-environment child worker with a pre-`exec` `sys.addaudithook` blocking file/network/process events, and enforce hard wall-clock/qubit/loop bounds.
+4. ~~**U3 (`feature/execution-sandbox`):** Isolate local circuit construction in a scrubbed-env `python -I` subprocess (`sandbox_policy.py`, `sandbox_runner.py`, `sandbox_worker.py`, `noise_serialization.py`) with closed `FrozenModuleProxy` allowlisting, AST bans, early `MAX_SIMULATOR_QUBITS` guards, 5s timeout, Windows/Linux memory caps, `sys.addaudithook` tripwire, 34 adversarial tests (`tests/test_execution_sandbox.py`), and `DEC-008`.~~ *(Completed)*
 5. **U4 (`feature/experiment-schema-v1`):** Elevate top-level versioned `ExperimentRecord` schema (`1.1.0`), load-time migrations, derived privacy state, committed JSON Schema, and provenance completeness tests.
 6. **U5 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.
 7. **U6 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.

@@ -20,6 +20,20 @@ Primary risks include: leaked provider credentials or API keys, unauthorized pub
 - Execution Adapter Plugins must pass a policy-compliance test suite before listing, per `11_PLUGINS.md`.
 - Hardware execution always requires explicit, distinct user confirmation to prevent accidental or abusive consumption of shared quantum compute, per `07_UX_SPEC.md`.
 
+## Local Execution Defense-in-Depth
+
+Generated and user-edited Qiskit code is treated as untrusted input. In local single-user mode (`DEC-008` in `16_DECISIONS.md`), circuit construction uses layered defense-in-depth rather than in-process `exec()`:
+
+- **Closed symbol proxy allowlist (`sandbox_policy.py`, `validation.py`):** Only named classes, functions, and constants are exposed through read-only `FrozenModuleProxy` objects (`QuantumCircuit`, `QuantumRegister`, `ClassicalRegister`, curated elementary gates, `NoiseModel` + error constructors, and `math` constants/functions). Raw module objects are never exposed, `qiskit.*` prefix imports and wildcard imports are rejected, and `build_circuit_and_noise_model()` always runs `validate_code()` before spawning a worker.
+- **AST bans & early resource caps:** Static AST checks reject Qiskit file-I/O (`from_qasm_file`, `qasm2.load`/`dump`, `draw` with `filename` or unpacked kwargs, `save`/`load` helpers), format-string traversal (`format`/`format_map`), `_`-prefixed and module-escape attributes, forbidden builtins/aliases, `while` loops, and literal qubit counts exceeding `MAX_SIMULATOR_QUBITS` (20). Runtime guarded constructors enforce `MAX_SIMULATOR_QUBITS` pre-allocation, and circuit operations are capped at `5000`.
+- **Scrubbed-environment child subprocess (`sandbox_runner.py`, `sandbox_worker.py`):** Circuit building runs in a short-lived `python -I` subprocess with zero inherited application environment variables or secrets, returning only validated QPY bytes and pure-JSON `NoiseModel` data (never `pickle`).
+- **Platform resource limits:**
+  - **Windows:** 5s parent wall-clock timeout + Win32 Job Object (`512 MiB` commit memory cap + kill-on-close).
+  - **Linux:** 5s parent wall-clock timeout + `RLIMIT_CPU` + `RLIMIT_AS` (`max(1024 MiB, post-import VmSize + 384 MiB)`).
+  - **macOS:** 5s parent wall-clock timeout + `RLIMIT_CPU` (`RLIMIT_AS` is not reliably enforced by macOS Mach VM).
+- **`sys.addaudithook` tripwire (not the security boundary):** After trusted Qiskit/Aer imports finish, the worker installs an audit hook blocking `open`, `socket.*`, `subprocess.*`, `os.system`/`popen`/`posix_spawn`/`fork`, `ctypes.*`, `urllib.*`, `http.client.*`, and `webbrowser.open`. This is explicitly a defense-in-depth tripwire and **not** a complete security boundary (native C/C++ extensions can bypass Python audit hooks).
+- **Multi-tenant hosting gate (`DEC-008`):** This subprocess runner is approved for **local single-user mode only**. Any hosted multi-tenant deployment must enforce OS/container isolation (Option C: ephemeral `--network=none --read-only` containers or `nsjail`/`bubblewrap` with cgroup limits) before accepting untrusted user code.
+
 ## Data Protection
 
 - Public dataset releases require secret and personally identifying information filtering, moderation review, and explicit per-experiment consent, per `COMMUNITY.md` and `DATA_LICENSE.md`.
