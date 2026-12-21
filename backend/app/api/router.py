@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
 
 from app.models.schemas import (
+    CircuitOperation,
     CreateExperimentRequest,
     ExecuteExperimentRequest,
     ExecutionRunRecord,
@@ -26,6 +27,7 @@ from app.services.generation import (
     UnrecognizedPromptError,
     get_model_adapter,
 )
+from app.services.sandbox_contract import SandboxCircuitView
 from app.services.store import ExperimentStore
 from app.services.templates import get_template, list_templates
 from app.services.validation import validate_code
@@ -65,12 +67,31 @@ def _resolve_code_version(record: ExperimentRecord, code: str, fallback_author: 
     return max(len(record.code_version_history), 1), fallback_author
 
 
-def apply_circuit_view(record: ExperimentRecord, code: str) -> None:
+def apply_circuit_view(
+    record: ExperimentRecord,
+    code: str,
+    circuit_view: SandboxCircuitView | None = None,
+) -> None:
     report = record.validation_report
     if report is not None and not report.is_valid:
         record.circuit_operations = []
         record.circuit_source_code = code
         record.circuit_description = "This code did not build a circuit. " + "; ".join(report.errors)
+        return
+    if circuit_view is not None:
+        record.circuit_description = circuit_view.description
+        record.circuit_operations = [
+            CircuitOperation(
+                name=op.name,
+                label=op.label,
+                qubits=list(op.qubits),
+                clbits=list(op.clbits),
+                parameters=list(op.parameters),
+                summary=op.summary,
+            )
+            for op in circuit_view.operations
+        ]
+        record.circuit_source_code = code
         return
     try:
         description, operations = describe_circuit_code(code)
@@ -120,6 +141,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
     adapter = get_model_adapter("offline_generator")
 
     # 1. If created from template
+    circuit_view: SandboxCircuitView | None = None
     if req.template_id:
         t = get_template(req.template_id)
         if not t:
@@ -132,7 +154,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
     elif req.prompt_text:
         prompt = req.prompt_text
         try:
-            code, _desc, expl = adapter.generate_code(prompt)
+            code, circuit_view, _desc, expl = adapter.generate_code_with_view(prompt)
         except SafetyPolicyException as e:
             raise make_problem_exception(
                 status_code=400,
@@ -169,7 +191,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
         provenance=installed_provenance(),
         code_version_history=[{"version": 1, "code": code, "author": "ai", "timestamp": datetime.now(UTC).isoformat()}],
     )
-    apply_circuit_view(record, code)
+    apply_circuit_view(record, code, circuit_view=circuit_view)
     store.save(record)
     return record
 
@@ -199,7 +221,7 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
     adapter_name = (req and req.model_adapter) or "offline_generator"
     try:
         adapter = get_model_adapter(adapter_name)
-        code, _desc, expl = adapter.generate_code(prompt)
+        code, circuit_view, _desc, expl = adapter.generate_code_with_view(prompt)
     except SafetyPolicyException as e:
         raise make_problem_exception(400, "Safety Policy Rejection", str(e)) from e
     except UnrecognizedPromptError as e:
@@ -217,7 +239,7 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
     record.provenance = installed_provenance()
     record.updated_at = datetime.now(UTC)
     remember_code_version(record, code, "ai")
-    apply_circuit_view(record, code)
+    apply_circuit_view(record, code, circuit_view=circuit_view)
 
     store.save(record)
     return record
@@ -272,14 +294,21 @@ def execute_experiment(
     report = validate_code(code_to_run)
     record.validation_report = report
 
-    result = ExecutionService.execute(
+    result, circuit_view = ExecutionService.execute_with_view(
         code_str=code_to_run,
         config=record.execution_config,
     )
 
     record.execution_result = result
     record.updated_at = datetime.now(UTC)
-    apply_circuit_view(record, code_to_run)
+    if circuit_view is not None or not report.is_valid:
+        apply_circuit_view(record, code_to_run, circuit_view=circuit_view)
+    elif result.status == ExecutionStatus.FAILED:
+        record.circuit_operations = []
+        record.circuit_source_code = code_to_run
+        record.circuit_description = result.error_message or "The circuit did not run in the local simulator."
+    else:
+        apply_circuit_view(record, code_to_run)
 
     if result.status == ExecutionStatus.COMPLETE:
         if result.raw_result is not None:
