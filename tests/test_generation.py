@@ -11,16 +11,18 @@ from app.services.generation import OfflineGenerator, SafetyPolicyException, Unr
 class TestGeneration(unittest.TestCase):
     def test_offline_generator_superposition(self):
         gen = OfflineGenerator()
-        code, desc, expl = gen.generate_code("I want a random coin flipper")
-        self.assertIn("qc.h(0)", code)
-        self.assertIn("Hadamard", desc)
-        self.assertIsNotNone(expl.beginner)
+        draft = gen.generate_code("I want a random coin flipper")
+        self.assertIn("qc.h(0)", draft.code)
+        self.assertIn("Hadamard", draft.circuit_description)
+        self.assertIsNotNone(draft.explanation_by_level.beginner)
+        self.assertEqual(draft.adapter_id, "offline_generator")
+        self.assertTrue(draft.confidence_notes)
 
     def test_offline_generator_entanglement(self):
         gen = OfflineGenerator()
-        code, desc, expl = gen.generate_code("Create an entangled Bell state")
-        self.assertIn("qc.cx(0, 1)", code)
-        self.assertIn("CNOT", desc)
+        draft = gen.generate_code("Create an entangled Bell state")
+        self.assertIn("qc.cx(0, 1)", draft.code)
+        self.assertIn("CNOT", draft.circuit_description)
 
     def test_offline_generator_blocks_crypto_attack(self):
         gen = OfflineGenerator()
@@ -37,21 +39,21 @@ class TestGeneration(unittest.TestCase):
     def test_offline_generator_noise_templates(self):
         gen = OfflineGenerator()
 
-        bell_code, _, bell_expl = gen.generate_code("Simulate a noisy Bell state with depolarizing gate error")
-        self.assertIn("depolarizing_error", bell_code)
-        self.assertIn("qc.cx(0, 1)", bell_code)
-        self.assertIn("01", bell_expl.beginner)
+        bell = gen.generate_code("Simulate a noisy Bell state with depolarizing gate error")
+        self.assertIn("depolarizing_error", bell.code)
+        self.assertIn("qc.cx(0, 1)", bell.code)
+        self.assertIn("01", bell.explanation_by_level.beginner)
 
-        readout_code, _, readout_expl = gen.generate_code("Show readout error on a superposition circuit")
-        self.assertIn("ReadoutError", readout_code)
-        self.assertIn("qc.h(0)", readout_code)
-        self.assertIn("bias", readout_expl.beginner.lower())
+        readout = gen.generate_code("Show readout error on a superposition circuit")
+        self.assertIn("ReadoutError", readout.code)
+        self.assertIn("qc.h(0)", readout.code)
+        self.assertIn("bias", readout.explanation_by_level.beginner.lower())
 
-        damping_code, _, damping_expl = gen.generate_code("Demonstrate amplitude damping and phase damping decoherence")
-        self.assertIn("amplitude_damping_error", damping_code)
-        self.assertIn("phase_damping_error", damping_code)
-        self.assertIn("qc.id(0)", damping_code)
-        self.assertIn("cancel", damping_expl.beginner.lower())
+        damping = gen.generate_code("Demonstrate amplitude damping and phase damping decoherence")
+        self.assertIn("amplitude_damping_error", damping.code)
+        self.assertIn("phase_damping_error", damping.code)
+        self.assertIn("qc.id(0)", damping.code)
+        self.assertIn("cancel", damping.explanation_by_level.beginner.lower())
 
     def test_offline_generator_blocks_crypto_attack_even_with_noise_keywords(self):
         gen = OfflineGenerator()

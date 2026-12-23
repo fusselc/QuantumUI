@@ -20,15 +20,15 @@ from app.models.schemas import (
     UpdateSharingRequest,
     ValidateCodeRequest,
 )
-from app.services.execution import CircuitBuildError, ExecutionService, describe_circuit_code, package_version
+from app.services.adapters import AdapterUnavailableError
+from app.services.execution import CircuitBuildError, describe_circuit_code, package_version
 from app.services.explanation import ExplanationService
 from app.services.export import ExportService
 from app.services.generation import (
-    AdapterUnavailableError,
     SafetyPolicyException,
     UnrecognizedPromptError,
-    get_model_adapter,
 )
+from app.services.registry import get_execution_provider, get_generation_adapter, list_execution_providers
 from app.services.sandbox_contract import SandboxCircuitView
 from app.services.schema_migrate import ExperimentRecordLoadError, UnsupportedExperimentSchemaError
 from app.services.store import ExperimentStore
@@ -40,11 +40,11 @@ store = ExperimentStore()
 SIMULATOR_ID = "aer_simulator"
 
 
-def installed_provenance() -> Provenance:
+def installed_provenance(adapter_used: str = "offline_generator") -> Provenance:
     return Provenance(
         qiskit_version=package_version("qiskit"),
         qiskit_aer_version=package_version("qiskit-aer"),
-        adapter_used="offline_generator",
+        adapter_used=adapter_used,
         schema_version="1.1.0",
         hardware_confirmed=False,
     )
@@ -171,10 +171,11 @@ def get_single_template(template_id: str) -> Template:
 
 @router.post("/experiments", response_model=ExperimentRecord, status_code=status.HTTP_201_CREATED)
 def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
-    adapter = get_model_adapter("offline_generator")
+    adapter = get_generation_adapter("offline_generator")
 
     # 1. If created from template
     circuit_view: SandboxCircuitView | None = None
+    adapter_used = adapter.adapter_id
     if req.template_id:
         t = get_template(req.template_id)
         if not t:
@@ -187,7 +188,11 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
     elif req.prompt_text:
         prompt = req.prompt_text
         try:
-            code, circuit_view, _desc, expl = adapter.generate_code_with_view(prompt)
+            draft = adapter.generate_code(prompt)
+            code = draft.code
+            circuit_view = draft.circuit_view
+            expl = draft.explanation_by_level
+            adapter_used = draft.adapter_id
         except SafetyPolicyException as e:
             raise make_problem_exception(
                 status_code=400,
@@ -221,7 +226,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
         generated_code=code,
         validation_report=val_report,
         explanation_by_level=expl,
-        provenance=installed_provenance(),
+        provenance=installed_provenance(adapter_used),
         code_version_history=[
             CodeVersionEntry(version=1, code=code, author="ai", timestamp=datetime.now(UTC).isoformat())
         ],
@@ -248,8 +253,11 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
     prompt = (req and req.prompt_text) or record.prompt_text
     adapter_name = (req and req.model_adapter) or "offline_generator"
     try:
-        adapter = get_model_adapter(adapter_name)
-        code, circuit_view, _desc, expl = adapter.generate_code_with_view(prompt)
+        adapter = get_generation_adapter(adapter_name)
+        draft = adapter.generate_code(prompt)
+        code = draft.code
+        circuit_view = draft.circuit_view
+        expl = draft.explanation_by_level
     except SafetyPolicyException as e:
         raise make_problem_exception(400, "Safety Policy Rejection", str(e)) from e
     except UnrecognizedPromptError as e:
@@ -264,7 +272,7 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
     record.user_edited_code = None
     record.validation_report = val_report
     record.explanation_by_level = expl
-    record.provenance = installed_provenance()
+    record.provenance = installed_provenance(draft.adapter_id)
     record.updated_at = datetime.now(UTC)
     remember_code_version(record, code, "ai")
     apply_circuit_view(record, code, circuit_view=circuit_view)
@@ -318,7 +326,7 @@ def execute_experiment(
     report = validate_code(code_to_run)
     record.validation_report = report
 
-    result, circuit_view = ExecutionService.execute_with_view(
+    result, circuit_view = get_execution_provider().execute_with_view(
         code_str=code_to_run,
         config=record.execution_config,
     )
@@ -415,13 +423,4 @@ def export_colab_link(experiment_id: UUID) -> None:
 
 @router.get("/providers")
 def list_providers() -> list[dict[str, Any]]:
-    return [
-        {
-            "id": SIMULATOR_ID,
-            "name": "Qiskit Aer Simulator (Local)",
-            "type": "simulator",
-            "status": "online",
-            "description": "Local Qiskit Aer simulator. This version does not submit jobs to quantum hardware.",
-            "requires_confirmation": False,
-        }
-    ]
+    return [provider.to_provider_info() for provider in list_execution_providers()]

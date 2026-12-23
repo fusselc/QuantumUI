@@ -49,7 +49,7 @@ GET    /v1/templates/{id}                  [active v0.1.0]
 ### Providers and Backends
 
 ```
-GET    /v1/providers                       List configured execution providers             [active v0.1.0]
+GET    /v1/providers                       List configured execution providers             [active v0.1.0; registry lists only aer_simulator]
 GET    /v1/providers/{id}/backends         List available backends (simulator/hardware)    [scheduled Unit U6]
 ```
 

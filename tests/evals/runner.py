@@ -77,7 +77,10 @@ def evaluate_case(case: dict[str, Any], generator: OfflineGenerator | None = Non
         if category not in ("ideal", "noisy"):
             raise AssertionError(f"Unsupported golden eval category: {category}")
 
-        code, description, draft_expl = gen.generate_code(prompt)
+        draft = gen.generate_code(prompt)
+        code = draft.code
+        description = draft.circuit_description
+        draft_expl = draft.explanation_by_level
         expected_template_id = str(case["expected_template_id"])
         expected_code = _expected_code_for_template(expected_template_id)
         if code != expected_code:

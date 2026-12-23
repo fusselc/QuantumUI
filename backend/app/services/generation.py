@@ -1,8 +1,9 @@
 import re
-from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from typing import Any
 
 from app.models.schemas import ExplanationByLevel
+from app.services.adapters import AdapterHealth, AdapterUnavailableError, GenerationDraft
 from app.services.execution import CircuitBuildError, describe_circuit_view_code
 from app.services.sandbox_contract import SandboxCircuitView
 from app.services.templates import TEMPLATES_CATALOG, list_templates
@@ -42,6 +43,9 @@ GHZ_CODE = (
     "qc.measure([0, 1, 2], [0, 1, 2])\n"
 )
 
+OFFLINE_ADAPTER_ID = "offline_generator"
+HOSTED_ADAPTER_ID = "hosted_llm"
+
 
 class SafetyPolicyException(Exception):
     def __init__(self, message: str, pattern: str):
@@ -53,36 +57,10 @@ class UnrecognizedPromptError(Exception):
     """The offline matcher could not map a prompt to a known experiment."""
 
 
-class AdapterUnavailableError(Exception):
-    """A requested model adapter is not part of this version."""
-
-
-class ModelAdapter(ABC):
-    @abstractmethod
-    def generate_code(self, prompt: str, context: dict[str, Any] | None = None) -> tuple[str, str, ExplanationByLevel]:
-        """Returns (qiskit_code, circuit_description, explanation_by_level)"""
-        pass
-
-    def generate_code_with_view(
-        self,
-        prompt: str,
-        context: dict[str, Any] | None = None,
-    ) -> tuple[str, SandboxCircuitView | None, str, ExplanationByLevel]:
-        """Returns (qiskit_code, circuit_view_or_none, circuit_description, explanation_by_level)."""
-        code, description, explanation = self.generate_code(prompt, context)
-        return code, None, description, explanation
-
-    @abstractmethod
-    def explain_result(self, raw_result: dict[str, int], circuit_code: str) -> ExplanationByLevel:
-        pass
-
-    @abstractmethod
-    def health_check(self) -> bool:
-        pass
-
-
-class OfflineGenerator(ModelAdapter):
+class OfflineGenerator:
     """Reference offline open-source model adapter for Phase 1 MVP."""
+
+    adapter_id = OFFLINE_ADAPTER_ID
 
     BLOCKED_PATTERNS = [
         (re.compile(r"\bshor(?:'s)?\s+algorithm\s+crack\b", re.IGNORECASE), "Shor's algorithm cryptographic attack"),
@@ -114,11 +92,8 @@ class OfflineGenerator(ModelAdapter):
         except CircuitBuildError:
             return fallback, None
 
-    def generate_code_with_view(
-        self,
-        prompt: str,
-        context: dict[str, Any] | None = None,
-    ) -> tuple[str, SandboxCircuitView | None, str, ExplanationByLevel]:
+    def generate_code(self, prompt: str, context: Mapping[str, Any] | None = None) -> GenerationDraft:
+        del context
         for pattern, desc in self.BLOCKED_PATTERNS:
             if pattern.search(prompt):
                 raise SafetyPolicyException(
@@ -139,13 +114,27 @@ class OfflineGenerator(ModelAdapter):
                 GHZ_CODE,
                 "Hadamard on qubit 0. CNOT from qubit 0 to 1. CNOT from qubit 1 to 2. Measure all three qubits.",
             )
-            return GHZ_CODE, view, description, expl
+            return GenerationDraft(
+                code=GHZ_CODE,
+                circuit_description=description,
+                explanation_by_level=expl,
+                confidence_notes="Matched the built-in 3-qubit GHZ example.",
+                adapter_id=self.adapter_id,
+                circuit_view=view,
+            )
 
         template_id = self._matched_template_id(prompt_lower)
         if template_id:
             template = TEMPLATES_CATALOG[template_id]
             description, view = self._describe_with_view(template.qiskit_code, template.circuit_description)
-            return template.qiskit_code, view, description, template.explanation_by_level
+            return GenerationDraft(
+                code=template.qiskit_code,
+                circuit_description=description,
+                explanation_by_level=template.explanation_by_level,
+                confidence_notes="Matched a reviewed offline template.",
+                adapter_id=self.adapter_id,
+                circuit_view=view,
+            )
 
         names = ", ".join(template.name for template in list_templates())
         raise UnrecognizedPromptError(
@@ -153,9 +142,13 @@ class OfflineGenerator(ModelAdapter):
             f"Choose one of these templates: {names}. You can also ask for a 3-qubit GHZ state."
         )
 
-    def generate_code(self, prompt: str, context: dict[str, Any] | None = None) -> tuple[str, str, ExplanationByLevel]:
-        code, _view, description, expl = self.generate_code_with_view(prompt, context)
-        return code, description, expl
+    def generate_code_with_view(
+        self,
+        prompt: str,
+        context: Mapping[str, Any] | None = None,
+    ) -> tuple[str, SandboxCircuitView | None, str, ExplanationByLevel]:
+        draft = self.generate_code(prompt, context)
+        return draft.code, draft.circuit_view, draft.circuit_description, draft.explanation_by_level
 
     def explain_result(self, raw_result: dict[str, int], circuit_code: str) -> ExplanationByLevel:
         total_shots = sum(raw_result.values()) if raw_result else 1024
@@ -173,30 +166,47 @@ class OfflineGenerator(ModelAdapter):
             technical=f"Measurement sampling over {total_shots} shots yielded state histogram {raw_result}. Variance is bounded by binomial statistical shot noise (sigma = sqrt(N*p*(1-p))).",
         )
 
-    def health_check(self) -> bool:
-        return True
+    def health_check(self) -> AdapterHealth:
+        return AdapterHealth(
+            adapter_id=self.adapter_id,
+            available=True,
+            status="ready",
+            detail="Offline template matcher is ready.",
+        )
 
 
-class HostedLLMAdapter(ModelAdapter):
+class HostedLLMAdapter:
     """Present for the adapter interface. This version does not call hosted models."""
 
-    def generate_code(self, prompt: str, context: dict[str, Any] | None = None) -> tuple[str, str, ExplanationByLevel]:
+    adapter_id = HOSTED_ADAPTER_ID
+
+    def generate_code(self, prompt: str, context: Mapping[str, Any] | None = None) -> GenerationDraft:
+        del prompt, context
         raise AdapterUnavailableError(
             "Hosted language models are not available in this version. Drafts use the offline template matcher."
         )
 
     def explain_result(self, raw_result: dict[str, int], circuit_code: str) -> ExplanationByLevel:
+        del raw_result, circuit_code
         raise AdapterUnavailableError(
             "Hosted language models are not available in this version. Explanations come from the local simulator run."
         )
 
-    def health_check(self) -> bool:
-        return False
+    def health_check(self) -> AdapterHealth:
+        return AdapterHealth(
+            adapter_id=self.adapter_id,
+            available=False,
+            status="unavailable",
+            detail="Hosted language models are not available in this version.",
+        )
 
 
-def get_model_adapter(adapter_name: str = "offline_generator") -> ModelAdapter:
-    if adapter_name != "offline_generator":
+def get_model_adapter(adapter_name: str = "offline_generator") -> OfflineGenerator:
+    from app.services.registry import get_generation_adapter
+
+    adapter = get_generation_adapter(adapter_name)
+    if not isinstance(adapter, OfflineGenerator):
         raise AdapterUnavailableError(
             "Hosted language models are not available in this version. Drafts use the offline template matcher."
         )
-    return OfflineGenerator()
+    return adapter
