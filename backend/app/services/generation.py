@@ -3,7 +3,8 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from app.models.schemas import ExplanationByLevel
-from app.services.execution import CircuitBuildError, describe_circuit_code
+from app.services.execution import CircuitBuildError, describe_circuit_view_code
+from app.services.sandbox_contract import SandboxCircuitView
 from app.services.templates import TEMPLATES_CATALOG, list_templates
 
 # More specific intents come first so noisy prompts are not swallowed by ideal templates.
@@ -62,6 +63,15 @@ class ModelAdapter(ABC):
         """Returns (qiskit_code, circuit_description, explanation_by_level)"""
         pass
 
+    def generate_code_with_view(
+        self,
+        prompt: str,
+        context: dict[str, Any] | None = None,
+    ) -> tuple[str, SandboxCircuitView | None, str, ExplanationByLevel]:
+        """Returns (qiskit_code, circuit_view_or_none, circuit_description, explanation_by_level)."""
+        code, description, explanation = self.generate_code(prompt, context)
+        return code, None, description, explanation
+
     @abstractmethod
     def explain_result(self, raw_result: dict[str, int], circuit_code: str) -> ExplanationByLevel:
         pass
@@ -97,14 +107,18 @@ class OfflineGenerator(ModelAdapter):
                 return template_id
         return None
 
-    def _describe(self, code: str, fallback: str) -> str:
+    def _describe_with_view(self, code: str, fallback: str) -> tuple[str, SandboxCircuitView | None]:
         try:
-            description, _operations = describe_circuit_code(code)
-            return description
+            view = describe_circuit_view_code(code)
+            return view.description, view
         except CircuitBuildError:
-            return fallback
+            return fallback, None
 
-    def generate_code(self, prompt: str, context: dict[str, Any] | None = None) -> tuple[str, str, ExplanationByLevel]:
+    def generate_code_with_view(
+        self,
+        prompt: str,
+        context: dict[str, Any] | None = None,
+    ) -> tuple[str, SandboxCircuitView | None, str, ExplanationByLevel]:
         for pattern, desc in self.BLOCKED_PATTERNS:
             if pattern.search(prompt):
                 raise SafetyPolicyException(
@@ -121,26 +135,27 @@ class OfflineGenerator(ModelAdapter):
                 intermediate="Constructs the 3-qubit GHZ state (|000> + |111>)/sqrt(2). Demonstrates multi-partite entanglement beyond pairs.",
                 technical="Unitary sequence CX_{1->2} * CX_{0->1} * H_0 |000> generates a maximally entangled 3-qubit state. Ideal measurement yields 50% |000> and 50% |111>.",
             )
-            return (
+            description, view = self._describe_with_view(
                 GHZ_CODE,
-                self._describe(
-                    GHZ_CODE,
-                    "Hadamard on qubit 0. CNOT from qubit 0 to 1. CNOT from qubit 1 to 2. Measure all three qubits.",
-                ),
-                expl,
+                "Hadamard on qubit 0. CNOT from qubit 0 to 1. CNOT from qubit 1 to 2. Measure all three qubits.",
             )
+            return GHZ_CODE, view, description, expl
 
         template_id = self._matched_template_id(prompt_lower)
         if template_id:
             template = TEMPLATES_CATALOG[template_id]
-            description = self._describe(template.qiskit_code, template.circuit_description)
-            return template.qiskit_code, description, template.explanation_by_level
+            description, view = self._describe_with_view(template.qiskit_code, template.circuit_description)
+            return template.qiskit_code, view, description, template.explanation_by_level
 
         names = ", ".join(template.name for template in list_templates())
         raise UnrecognizedPromptError(
             "This offline lab could not match your prompt to a known experiment, so no circuit was saved. "
             f"Choose one of these templates: {names}. You can also ask for a 3-qubit GHZ state."
         )
+
+    def generate_code(self, prompt: str, context: dict[str, Any] | None = None) -> tuple[str, str, ExplanationByLevel]:
+        code, _view, description, expl = self.generate_code_with_view(prompt, context)
+        return code, description, expl
 
     def explain_result(self, raw_result: dict[str, int], circuit_code: str) -> ExplanationByLevel:
         total_shots = sum(raw_result.values()) if raw_result else 1024
