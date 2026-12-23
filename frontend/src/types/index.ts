@@ -83,6 +83,10 @@ export interface ExecutionRunRecord {
   backend_metadata: Record<string, unknown>;
   execution_time_ms?: number;
   completed_at: string;
+  prompt_text: string;
+  backend_id: string;
+  consent_private: boolean;
+  hardware_confirmed: boolean;
 }
 
 export interface SharingState {
@@ -119,6 +123,7 @@ export interface CodeVersionEntry {
 }
 
 export interface ExperimentRecord {
+  schema_version: '1.1.0' | string;
   experiment_id: string;
   owner_id: string;
   created_at: string;

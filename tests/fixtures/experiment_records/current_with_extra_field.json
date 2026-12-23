@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.1.0",
+  "experiment_id": "11111111-1111-4111-8111-111111111111",
+  "owner_id": "anonymous_local",
+  "created_at": "2026-12-01T12:00:00Z",
+  "updated_at": "2026-12-01T12:00:00Z",
+  "prompt_text": "Show superposition happen",
+  "template_id": null,
+  "generated_code": "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\nqc.h(0)\nqc.measure_all()",
+  "user_edited_code": null,
+  "code_version_history": [
+    {
+      "version": 1,
+      "code": "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\nqc.h(0)\nqc.measure_all()",
+      "author": "ai",
+      "timestamp": "2026-12-01T12:00:00+00:00"
+    }
+  ],
+  "circuit_description": null,
+  "circuit_operations": [],
+  "circuit_source_code": null,
+  "validation_report": null,
+  "execution_config": {
+    "primitive_type": "Sampler",
+    "backend_id": "aer_simulator",
+    "shots": 1024,
+    "seed_simulator": null,
+    "mode": "job",
+    "transpiler_settings": {
+      "optimization_level": 1,
+      "coupling_map": null,
+      "basis_gates": null
+    }
+  },
+  "execution_result": {
+    "raw_result": null,
+    "backend_metadata": {},
+    "noise_metadata": {
+      "enabled": false,
+      "noise_instructions": [],
+      "noise_qubits": [],
+      "basis_gates": [],
+      "summary": "Ideal noiseless local Aer simulation."
+    },
+    "status": "Draft",
+    "error_message": null,
+    "execution_time_ms": null,
+    "timestamps": {}
+  },
+  "execution_history": [
+    {
+      "run_id": "run-1",
+      "run_number": 1,
+      "code_version": 1,
+      "author": "ai",
+      "shots": 1024,
+      "seed_simulator": null,
+      "raw_result": {
+        "0": 512,
+        "1": 512
+      },
+      "noise_metadata": {
+        "enabled": false,
+        "noise_instructions": [],
+        "noise_qubits": [],
+        "basis_gates": [],
+        "summary": "Ideal noiseless local Aer simulation."
+      },
+      "backend_metadata": {
+        "simulator": "aer_simulator"
+      },
+      "execution_time_ms": null,
+      "completed_at": "2026-12-01T12:00:00+00:00",
+      "prompt_text": "Show superposition happen",
+      "backend_id": "aer_simulator",
+      "consent_private": true,
+      "hardware_confirmed": false
+    }
+  ],
+  "explanation_by_level": null,
+  "sharing_state": {
+    "private": true,
+    "repository": false,
+    "dataset": false,
+    "social": false,
+    "research_package": false,
+    "consent_timestamps": {}
+  },
+  "provenance": {
+    "qiskit_version": "unknown",
+    "qiskit_aer_version": "unknown",
+    "adapter_used": "offline_generator",
+    "schema_version": "1.1.0",
+    "hardware_confirmed": false
+  },
+  "unexpected_public_flag": true
+}

@@ -7,7 +7,7 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 - **Repository:** `https://github.com/fusselc/QuantumUI`
 - **Current version:** `0.1.0` (local simulator lab)
 - **Active phase:** Phase 0 (Foundation) closing & Phase 1 (Private Simulator Lab MVP) gap-closing (`DEC-006`)
-- **Last updated:** 2026-12-15
+- **Last updated:** 2026-12-23
 
 ## What Is Built Today (v0.1.0 Baseline + Early Phase 2 Features)
 
@@ -16,7 +16,7 @@ Phase status is tracked strictly against the outcome-based exit criteria in `doc
 - Offline natural-language template matcher with 8 curated templates: 5 foundational templates (superposition, Bell entanglement, phase shift, interference, phase flip) and 3 local Aer noise templates (depolarizing Bell state, asymmetric readout error on superposition, and amplitude/phase damping decoherence). Unknown prompts fail closed in plain English.
 - AST static validation with tight import allowlisting (`qiskit`, `qiskit_aer.noise`, `math`) and cryptographic-attack/offensive-security refusal.
 - Local Qiskit Aer simulator execution supporting both ideal and `NoiseModel` runs with optional deterministic seeding, noise & depth telemetry, per-experiment `execution_history`, and noise-aware 3-level explanations (beginner, intermediate, technical).
-- File-backed atomic private experiment store with version history and runnable `.ipynb` notebook export.
+- File-backed atomic private experiment store with versioned `ExperimentRecord` schema `1.1.0`, load-time migrations from unversioned/`1.0.0` files, derived private-by-default sharing state, committed JSON Schema, version history, and runnable `.ipynb` notebook export.
 - React + TypeScript + Vite frontend with noisy vs. ideal simulation badges (`ResultPanel.tsx`), accessible side-by-side run comparison (`ResultComparisonPanel.tsx`), and an accessible "What changed?" code diff & provenance view (`CodeDiffPanel.tsx` + pure-TS LCS helper `utils/lineDiff.ts`); `ExecutionControlBar.tsx` and `SharingPanel.tsx` remain local-only scaffolding (hardware execution and public sharing are inactive).
 - Automated golden-set Qiskit evaluation suite (`tests/evals/golden_prompts.json`, `tests/evals/runner.py`, `tests/test_golden_eval.py`) verifying routing, AST validation, deterministic local Aer execution, noise telemetry, 3-level explanations, fail-closed unmatched prompts, and cryptographic-attack refusals.
 
@@ -40,14 +40,16 @@ QuantumUI/
 │   ├── main.py                     # FastAPI app, CORS, RFC 9457 error handling
 │   ├── api/router.py               # /v1/templates, /v1/experiments, /v1/providers
 │   ├── models/schemas.py           # Pydantic schemas
-│   └── services/                   # validation, generation, execution, sandbox_policy, sandbox_runner, sandbox_worker, noise_serialization, explanation, store, export, templates
+│   ├── models/json_schema.py       # Canonical ExperimentRecord 1.1.0 JSON Schema export
+│   ├── models/experiment_record.v1.1.0.schema.json  # Committed ExperimentRecord JSON Schema
+│   └── services/                   # validation, generation, execution, sandbox_policy, sandbox_runner, sandbox_worker, sandbox_contract, noise_serialization, explanation, store, schema_migrate, export, templates
 ├── frontend/src/
 │   ├── api/client.ts               # Typed API client
 │   ├── types/index.ts              # Shared TypeScript interfaces
 │   ├── utils/lineDiff.ts           # Pure-TypeScript LCS line diff helper
 │   ├── styles/                     # WCAG 2.2 AA design tokens
 │   └── components/                 # StatusBadge, PromptBox, TemplateCard, CircuitVisualizer, CodePanel, CodeDiffPanel, ExecutionControlBar, ResultPanel, ResultComparisonPanel, SharingPanel
-├── tests/                          # Backend pytest suite (test_api, test_ci_guards, test_execution, test_execution_sandbox, test_generation, test_golden_eval, test_store_and_export, test_validation) + evals/ (golden_prompts.json, runner.py)
+├── tests/                          # Backend pytest suite (test_api, test_ci_guards, test_execution, test_execution_sandbox, test_experiment_schema, test_generation, test_golden_eval, test_sandbox_contract, test_store_and_export, test_validation) + evals/ (golden_prompts.json, runner.py) + fixtures/experiment_records/
 └── docs/                           # Reference specs (00_PROJECT.md .. 21_FRONTEND.md) & reviews/
 ```
 
@@ -70,7 +72,7 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 3. ~~**U2 (`chore/ci-hardening`):** Normalize Python formatting with `ruff format`, add `pytest-cov` baseline floor (`83%`, measured `83.82%`), enforce `QUANTUMUI_HARDWARE_ENABLED="false"` + `pytest -m "not hardware"`, add `tests/test_ci_guards.py`, and document the Phase 0 `exec()` sandboxing risk.~~ *(Completed)*
 4. ~~**U3 (`feature/execution-sandbox`):** Isolate local circuit construction in a scrubbed-env `python -I` subprocess (`sandbox_policy.py`, `sandbox_runner.py`, `sandbox_worker.py`, `noise_serialization.py`) with closed `FrozenModuleProxy` allowlisting, AST bans, early `MAX_SIMULATOR_QUBITS` guards, 5s timeout, Windows/Linux memory caps, `sys.addaudithook` tripwire, 37 adversarial & unit tests (`tests/test_execution_sandbox.py`), and `DEC-008`.~~ *(Completed)*
 5. ~~**U3b (`fix/sandbox-hardening`):** Harden the local sandbox after U3 — pin exact seeded execution baselines (Unit 1); add the child decompose-expanded 5000-operation gate and runner QPY decoded-length/single-circuit checks (Unit 2); move transpile-depth + Aer simulation into the child in simulate mode with pre-tripwire priming, parent-side counts validation, and the 5s→10s shared timeout (Unit 3, spike-gated); define the ubuntu+windows backend CI matrix (83% floor ubuntu-only, windows report-only) and platform-limits/adversarial completion tests (Unit 4); record the verified end-state in `DEC-008` (amended 2026-12-15), `20_SECURITY.md`, this file, and `18_CHANGELOG.md` (Unit 5).~~ *(Completed locally; not yet pushed — GitHub CI matrix defined but not yet run, pending user push approval)*
-6. **U4 (`feature/experiment-schema-v1`):** Elevate top-level versioned `ExperimentRecord` schema (`1.1.0`), load-time migrations, derived privacy state, committed JSON Schema, and provenance completeness tests.
+6. ~~**U4 (`feature/experiment-schema-v1`):** Elevate top-level versioned `ExperimentRecord` schema (`1.1.0`), load-time migrations, derived privacy state, committed JSON Schema, and provenance completeness tests.~~ *(Completed)*
 7. **U5 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.
 8. **U6 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
 9. **U7 (`feature/orchestration-flow`):** Add `ExperimentOrchestrator` enforcing explicit approval and no-implicit-escalation boundaries, align `/v1/` endpoints, and remove synthetic rate-limit headers.

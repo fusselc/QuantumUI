@@ -103,6 +103,14 @@ Consequences: Substantially reduces local-mode blast radius without adding runti
 - **Exact seeded pins unchanged through the in-child path** (Unit 1 baselines, re-verified after the move): ideal coin-flipper (1000 shots, seed 42) `{"0": 514, "1": 486}` at depths 2/2; noisy Bell `{"00": 491, "01": 23, "10": 14, "11": 472}` at depths 3/3, with exact `noise_metadata` / `backend_metadata["noise_model"]`.
 - **Option C hosted gate unchanged:** this remains local single-user defense-in-depth only. Hosted multi-tenant deployments MUST still implement Option C container/OS isolation before accepting untrusted multi-user traffic. Nothing in this amendment weakens that gate.
 
+### [DEC-009] Versioned private experiment records with derived privacy
+
+Date: 2026-12-23
+Status: Accepted
+Context: Phase 0 exit requires a versioned private experiment schema. The v0.1.0 store wrote unversioned JSON (with `schema_version="1.0.0"` nested only under `provenance`), used `extra="ignore"`, and stored `SharingState.private` independently of the per-channel consent flags, so privacy could diverge from the flags. Phase 1 also requires every saved run to retain required provenance.
+Decision: Elevate a top-level `ExperimentRecord.schema_version` of `1.1.0`, keep nested `provenance.schema_version` in sync, derive `sharing_state.private` from the channel flags, reject unknown fields on persisted records, migrate unversioned / `0.1.0` / `1.0.0` on-disk files to `1.1.0` on load without dropping experiment content, fail closed on corrupt files and future schema versions, commit a machine-readable JSON Schema artifact, and snapshot prompt, backend, consent, and hardware-confirmation metadata onto every saved run. Phase 0/1 writes keep every sharing flag false and `hardware_confirmed=false`.
+Consequences: Existing private local records remain readable after upgrade. API consumers must read top-level `schema_version`. Sharing and hardware remain fail-closed in this phase; later consent or hardware work must bump the schema through a new decision rather than silently widening `1.1.0`.
+
 ## Maintaining This Log
 
 Add a new entry for any decision that changes a documented default, a public interface, a safety boundary, or a sharing/consent behavior. Superseding an old decision requires updating its status and linking the new entry, never silently deleting history.

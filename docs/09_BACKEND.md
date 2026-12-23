@@ -37,17 +37,21 @@ Before execution, circuits pass through a transpilation step that adapts a logic
 
 ## Data Model (Experiment Record)
 
-Core fields persisted for every experiment:
+Core fields persisted for every experiment (`ExperimentRecord` schema `1.1.0`; committed JSON Schema at `backend/app/models/experiment_record.v1.1.0.schema.json`):
 
+- `schema_version` (`1.1.0`; canonical top-level record version)
 - `experiment_id`, `owner_id`, `created_at`, `updated_at`
 - `prompt_text`, `template_id` (nullable)
-- `generated_code`, `user_edited_code` (nullable), `code_version_history`
+- `generated_code`, `user_edited_code` (nullable), `code_version_history` (`version`, `code`, `author`, `timestamp`)
 - `circuit_description`, `validation_report`
 - `execution_config` (primitive_type, backend_id, shots, mode, transpiler_settings)
 - `execution_result` (raw_result, backend_metadata, status, timestamps)
+- `execution_history` run snapshots, including prompt, code provenance (`author` + `code_version`), `backend_id`, shots, `completed_at`, derived `consent_private`, and `hardware_confirmed`
 - `explanation_by_level` (beginner, intermediate, technical)
-- `sharing_state` (private | repository | dataset | social), each with its own consent timestamp
-- `provenance` (software versions, adapter used, schema_version)
+- `sharing_state` (repository | dataset | social | research_package), each defaulting to off; `private` is derived and true only when every channel flag is false
+- `provenance` (software versions, adapter used, nested `schema_version` kept in sync at `1.1.0`, `hardware_confirmed` default false)
+
+The Experiment Store migrates unversioned v0.1.0 files and nested/explicit `1.0.0` records to `1.1.0` on load without dropping prompt, code, results, or history. Corrupt files and unknown future schema versions fail closed.
 
 ## API Surface (Representative)
 

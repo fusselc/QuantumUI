@@ -25,6 +25,9 @@ class TestStoreAndExport(unittest.TestCase):
             fetched = store.get(rec.experiment_id)
             self.assertIsNotNone(fetched)
             self.assertEqual(fetched.prompt_text, "Test prompt")
+            self.assertEqual(fetched.schema_version, "1.1.0")
+            self.assertTrue(fetched.sharing_state.private)
+            self.assertFalse(fetched.provenance.hardware_confirmed)
 
             all_recs = store.list_all()
             self.assertEqual(len(all_recs), 1)
@@ -59,6 +62,7 @@ class TestStoreAndExport(unittest.TestCase):
         notebook_text = "\n".join("".join(cell.get("source", [])) for cell in nb["cells"])
         self.assertIn("Superposition test", notebook_text)
         self.assertIn("qc.h(0)", notebook_text)
+        self.assertIn("Schema: `1.1.0`", notebook_text)
         lowered = notebook_text.lower()
         self.assertNotIn("api_key", lowered)
         self.assertNotIn("ibmq_api_token", lowered)

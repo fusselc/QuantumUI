@@ -7,6 +7,8 @@ from fastapi.responses import JSONResponse
 
 from app.models.schemas import (
     CircuitOperation,
+    CodeAuthor,
+    CodeVersionEntry,
     CreateExperimentRequest,
     ExecuteExperimentRequest,
     ExecutionRunRecord,
@@ -28,6 +30,7 @@ from app.services.generation import (
     get_model_adapter,
 )
 from app.services.sandbox_contract import SandboxCircuitView
+from app.services.schema_migrate import ExperimentRecordLoadError, UnsupportedExperimentSchemaError
 from app.services.store import ExperimentStore
 from app.services.templates import get_template, list_templates
 from app.services.validation import validate_code
@@ -42,28 +45,29 @@ def installed_provenance() -> Provenance:
         qiskit_version=package_version("qiskit"),
         qiskit_aer_version=package_version("qiskit-aer"),
         adapter_used="offline_generator",
+        schema_version="1.1.0",
         hardware_confirmed=False,
     )
 
 
-def remember_code_version(record: ExperimentRecord, code: str, author: str) -> None:
-    latest = record.code_version_history[-1]["code"] if record.code_version_history else None
+def remember_code_version(record: ExperimentRecord, code: str, author: CodeAuthor) -> None:
+    latest = record.code_version_history[-1].code if record.code_version_history else None
     if latest == code:
         return
     record.code_version_history.append(
-        {
-            "version": len(record.code_version_history) + 1,
-            "code": code,
-            "author": author,
-            "timestamp": datetime.now(UTC).isoformat(),
-        }
+        CodeVersionEntry(
+            version=len(record.code_version_history) + 1,
+            code=code,
+            author=author,
+            timestamp=datetime.now(UTC).isoformat(),
+        )
     )
 
 
-def _resolve_code_version(record: ExperimentRecord, code: str, fallback_author: str) -> tuple[int, str]:
+def _resolve_code_version(record: ExperimentRecord, code: str, fallback_author: CodeAuthor) -> tuple[int, CodeAuthor]:
     for entry in reversed(record.code_version_history):
-        if entry.get("code") == code:
-            return int(entry.get("version", 1)), str(entry.get("author", fallback_author))
+        if entry.code == code:
+            return entry.version, entry.author
     return max(len(record.code_version_history), 1), fallback_author
 
 
@@ -115,6 +119,35 @@ def make_problem_exception(
     return HTTPException(
         status_code=status_code, detail={"type": problem_type, "title": title, "status": status_code, "detail": detail}
     )
+
+
+def require_experiment(experiment_id: UUID) -> ExperimentRecord:
+    try:
+        record = store.get(experiment_id)
+    except UnsupportedExperimentSchemaError as exc:
+        raise make_problem_exception(
+            status_code=409,
+            title="Unsupported Experiment Schema",
+            detail=(
+                f"Experiment {experiment_id} uses a schema version this QuantumUI release cannot read. "
+                "The saved file was left unchanged."
+            ),
+            problem_type="https://quantumui.org/errors/unsupported-experiment-schema",
+        ) from exc
+    except ExperimentRecordLoadError as exc:
+        raise make_problem_exception(
+            status_code=422,
+            title="Experiment Record Unreadable",
+            detail=(f"Experiment {experiment_id} could not be read. The saved file is incomplete or damaged."),
+            problem_type="https://quantumui.org/errors/experiment-record-unreadable",
+        ) from exc
+    if not record:
+        raise make_problem_exception(
+            status_code=404,
+            title="Experiment Not Found",
+            detail=f"No experiment record found with ID {experiment_id}",
+        )
+    return record
 
 
 @router.get("/templates", response_model=list[Template])
@@ -189,7 +222,9 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
         validation_report=val_report,
         explanation_by_level=expl,
         provenance=installed_provenance(),
-        code_version_history=[{"version": 1, "code": code, "author": "ai", "timestamp": datetime.now(UTC).isoformat()}],
+        code_version_history=[
+            CodeVersionEntry(version=1, code=code, author="ai", timestamp=datetime.now(UTC).isoformat())
+        ],
     )
     apply_circuit_view(record, code, circuit_view=circuit_view)
     store.save(record)
@@ -203,19 +238,12 @@ def list_experiments(limit: int = Query(default=50, ge=1, le=100)) -> list[Exper
 
 @router.get("/experiments/{experiment_id}", response_model=ExperimentRecord)
 def get_experiment(experiment_id: UUID) -> ExperimentRecord:
-    record = store.get(experiment_id)
-    if not record:
-        raise make_problem_exception(
-            status_code=404, title="Experiment Not Found", detail=f"No experiment record found with ID {experiment_id}"
-        )
-    return record
+    return require_experiment(experiment_id)
 
 
 @router.post("/experiments/{experiment_id}/generate", response_model=ExperimentRecord)
 def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> ExperimentRecord:
-    record = store.get(experiment_id)
-    if not record:
-        raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
+    record = require_experiment(experiment_id)
 
     prompt = (req and req.prompt_text) or record.prompt_text
     adapter_name = (req and req.model_adapter) or "offline_generator"
@@ -247,9 +275,7 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
 
 @router.post("/experiments/{experiment_id}/validate", response_model=ExperimentRecord)
 def validate_user_code(experiment_id: UUID, req: ValidateCodeRequest) -> ExperimentRecord:
-    record = store.get(experiment_id)
-    if not record:
-        raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
+    record = require_experiment(experiment_id)
 
     report = validate_code(req.code)
     record.user_edited_code = req.code
@@ -267,9 +293,7 @@ def execute_experiment(
     experiment_id: UUID,
     req: ExecuteExperimentRequest | None = None,
 ) -> ExperimentRecord:
-    record = store.get(experiment_id)
-    if not record:
-        raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
+    record = require_experiment(experiment_id)
 
     if req and req.execution_config:
         record.execution_config = req.execution_config
@@ -286,7 +310,7 @@ def execute_experiment(
             detail="Hardware is not available in this version. Runs stay on the local simulator.",
         )
 
-    author = "user" if code_to_run != record.generated_code else "ai"
+    author: CodeAuthor = "user" if code_to_run != record.generated_code else "ai"
     remember_code_version(record, code_to_run, author)
     if code_to_run != record.generated_code:
         record.user_edited_code = code_to_run
@@ -327,6 +351,10 @@ def execute_experiment(
                     backend_metadata=dict(result.backend_metadata),
                     execution_time_ms=result.execution_time_ms,
                     completed_at=completed_at,
+                    prompt_text=record.prompt_text,
+                    backend_id=record.execution_config.backend_id,
+                    consent_private=record.sharing_state.private,
+                    hardware_confirmed=False,
                 )
             )
         record.explanation_by_level = ExplanationService.generate_explanation(
@@ -342,9 +370,7 @@ def execute_experiment(
 
 @router.post("/experiments/{experiment_id}/sharing", response_model=ExperimentRecord)
 def update_sharing_consent(experiment_id: UUID, req: UpdateSharingRequest) -> ExperimentRecord:
-    record = store.get(experiment_id)
-    if not record:
-        raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
+    record = require_experiment(experiment_id)
 
     publication_requested = any(
         flag is True for flag in (req.repository, req.dataset, req.social, req.research_package)
@@ -364,9 +390,7 @@ def update_sharing_consent(experiment_id: UUID, req: UpdateSharingRequest) -> Ex
 
 @router.get("/experiments/{experiment_id}/export/notebook")
 def export_notebook(experiment_id: UUID) -> JSONResponse:
-    record = store.get(experiment_id)
-    if not record:
-        raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
+    record = require_experiment(experiment_id)
 
     notebook_data = ExportService.to_jupyter_notebook(record)
     return JSONResponse(
@@ -377,9 +401,7 @@ def export_notebook(experiment_id: UUID) -> JSONResponse:
 
 @router.get("/experiments/{experiment_id}/export/colab")
 def export_colab_link(experiment_id: UUID) -> None:
-    record = store.get(experiment_id)
-    if not record:
-        raise make_problem_exception(404, "Experiment Not Found", f"Experiment {experiment_id} not found.")
+    require_experiment(experiment_id)
 
     raise make_problem_exception(
         status_code=400,

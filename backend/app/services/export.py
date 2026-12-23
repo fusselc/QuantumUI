@@ -18,7 +18,7 @@ class ExportService:
                     f"# QuantumUI Experiment: {record.prompt_text}\n",
                     f"**Experiment ID:** `{record.experiment_id}`  \n",
                     f"**Created:** {record.created_at.isoformat()}  \n",
-                    f"**Provenance:** Qiskit v{record.provenance.qiskit_version}, Adapter: `{record.provenance.adapter_used}`  \n",
+                    f"**Provenance:** Qiskit v{record.provenance.qiskit_version}, Adapter: `{record.provenance.adapter_used}`, Schema: `{record.schema_version}`  \n",
                     "\n",
                     "---",
                     "### Plain-Language Summary\n",

@@ -39,6 +39,7 @@ Generated and user-edited Qiskit code is treated as untrusted input. In local si
 
 - Public dataset releases require secret and personally identifying information filtering, moderation review, and explicit per-experiment consent, per `COMMUNITY.md` and `DATA_LICENSE.md`.
 - Private experiments are never included in any public release, training corpus, or social share without an explicit, separate consent action.
+- Saved experiment records are private by default. `sharing_state.private` is derived from the per-channel consent flags; missing flags never imply repository, dataset, social, research, or hardware consent. Load-time migration of legacy local files preserves experiment content and fails closed on corrupt files or unsupported future schema versions rather than guessing a public or hardware state.
 
 ## Vulnerability Disclosure
 
