@@ -31,6 +31,8 @@ get_result(job_id) -> raw_result, backend_metadata
 
 Default `backend_id` selection must favor local/cloud simulators; hardware `backend_id` values are only reachable after the explicit confirmation flow defined in `06_ARCHITECTURE.md`.
 
+In the current local lab, `GenerationAdapter` and `ExecutionProvider` protocols live in `backend/app/services/adapters.py`. The registry in `backend/app/services/registry.py` resolves only `offline_generator` and `aer_simulator`. `LocalAerExecutionProvider` wraps the existing sandboxed Aer path. Unknown adapter or provider names fail closed. Hosted-model and hardware providers are not registered.
+
 ## Circuit Compilation
 
 Before execution, circuits pass through a transpilation step that adapts a logical circuit to a target backend's constraints (qubit connectivity, native gate set, optimization level). Qiskit's pass-manager-based transpiler is the reference approach: a configurable pipeline of passes that can be tuned per backend rather than a single fixed transformation. The Execution Service should expose transpilation settings (optimization level, target backend) as inspectable metadata attached to the run record, not hidden internal state.

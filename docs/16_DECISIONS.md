@@ -111,6 +111,14 @@ Context: Phase 0 exit requires a versioned private experiment schema. The v0.1.0
 Decision: Elevate a top-level `ExperimentRecord.schema_version` of `1.1.0`, keep nested `provenance.schema_version` in sync, derive `sharing_state.private` from the channel flags, reject unknown fields on persisted records, migrate unversioned / `0.1.0` / `1.0.0` on-disk files to `1.1.0` on load without dropping experiment content, fail closed on corrupt files and future schema versions, commit a machine-readable JSON Schema artifact, and snapshot prompt, backend, consent, and hardware-confirmation metadata onto every saved run. Phase 0/1 writes keep every sharing flag false and `hardware_confirmed=false`.
 Consequences: Existing private local records remain readable after upgrade. API consumers must read top-level `schema_version`. Sharing and hardware remain fail-closed in this phase; later consent or hardware work must bump the schema through a new decision rather than silently widening `1.1.0`.
 
+### [DEC-010] Provider-neutral generation and execution adapter protocols
+
+Date: 2026-12-23
+Status: Accepted
+Context: `DEC-002` requires provider-neutral generation and execution interfaces, but v0.1.0 still resolved a hardcoded offline matcher and called sandboxed Aer execution directly from `ExecutionService` and `router.py`. Adding later open-model or hardware providers would otherwise couple calling code to one implementation.
+Decision: Define runtime-checkable `GenerationAdapter` and `ExecutionProvider` protocols with typed drafts, health, and capability metadata. Resolve the production defaults `offline_generator` and `aer_simulator` through a fail-closed registry. Keep `LocalAerExecutionProvider` as a wrapper around the existing sandbox path, keep `/v1/` request and response shapes unchanged, and use deterministic fake adapters only in tests. Hosted-model and hardware providers remain unregistered and unavailable in this phase.
+Consequences: Later adapters can be added behind the same protocols without changing the private simulator API. Unknown names fail closed. U7 still owns orchestration, approval, and job-status HTTP endpoints.
+
 ## Maintaining This Log
 
 Add a new entry for any decision that changes a documented default, a public interface, a safety boundary, or a sharing/consent behavior. Superseding an old decision requires updating its status and linking the new entry, never silently deleting history.
