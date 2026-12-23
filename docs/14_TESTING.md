@@ -10,6 +10,8 @@ QuantumUI's testing strategy must give confidence in three areas simultaneously:
 
 Cover individual functions: intent parsing, code-draft formatting, validation rules, adapter interface conformance, and data-model serialization. Target high coverage on Validation Service and Community Service logic specifically, since these enforce safety and consent boundaries.
 
+Experiment-record tests (`tests/test_experiment_schema.py`) must cover load-time migration from unversioned v0.1.0 / `1.0.0` files, idempotent rewrite to schema `1.1.0`, fail-closed handling of corrupt files and future schema versions, derived private-by-default sharing state, JSON Schema drift against `backend/app/models/experiment_record.v1.1.0.schema.json`, and provenance completeness for every saved run (prompt, generated/edited code provenance, backend, shot count, timestamp, consent flag).
+
 ### Integration Tests
 
 Cover service-to-service flows: generation → validation → simulator execution → explanation → save, and the four independent sharing toggles never cross-activating each other.

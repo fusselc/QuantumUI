@@ -21,7 +21,7 @@ frontend/
     components/      Reusable UI building blocks (`TemplateCard`, `PromptBox`, `CircuitVisualizer`,
                       `CodePanel`, `CodeDiffPanel`, `ExecutionControlBar`, `StatusBadge`,
                       `ResultPanel`, `ResultComparisonPanel`, `SharingPanel`) and `__tests__/`
-    types/           Shared TypeScript types mirroring backend schemas (`app/models/schemas.py`)
+    types/           Shared TypeScript types mirroring backend schemas (`app/models/schemas.py`), including `ExperimentRecord.schema_version`
     utils/           Pure TypeScript utilities (`lineDiff.ts`) and `__tests__/`
     test/            Test setup and axe-core accessibility helper (`setup.ts`, `axe.ts`)
     styles/          Design tokens and global styles (`tokens.css`, `index.css`)

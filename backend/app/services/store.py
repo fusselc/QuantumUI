@@ -5,6 +5,10 @@ from pathlib import Path
 from uuid import UUID
 
 from app.models.schemas import ExperimentRecord
+from app.services.schema_migrate import (
+    ExperimentRecordLoadError,
+    load_experiment_payload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,19 +39,31 @@ class ExperimentStore:
     def _file_path(self, experiment_id: UUID) -> Path:
         return self.storage_dir / f"{experiment_id}.json"
 
-    def save(self, record: ExperimentRecord) -> ExperimentRecord:
-        record_id_str = str(record.experiment_id)
-        self._memory_cache[record_id_str] = record
-
+    def _write_record(self, record: ExperimentRecord) -> None:
         filepath = self._file_path(record.experiment_id)
         temp_filepath = filepath.with_suffix(".tmp")
 
         # Atomic file write
-        with open(temp_filepath, "w") as f:
+        with open(temp_filepath, "w", encoding="utf-8") as f:
             f.write(record.dump_json(indent=2))
         temp_filepath.replace(filepath)
 
-        return record
+    def _read_record_file(self, filepath: Path) -> tuple[ExperimentRecord, bool]:
+        try:
+            with open(filepath, encoding="utf-8") as f:
+                data = json.load(f)
+        except json.JSONDecodeError as exc:
+            raise ExperimentRecordLoadError("This experiment file is not valid JSON.") from exc
+        except OSError as exc:
+            raise ExperimentRecordLoadError("This experiment file could not be read.") from exc
+        return load_experiment_payload(data)
+
+    def save(self, record: ExperimentRecord) -> ExperimentRecord:
+        normalized, _changed = load_experiment_payload(json.loads(record.dump_json()))
+        record_id_str = str(normalized.experiment_id)
+        self._memory_cache[record_id_str] = normalized
+        self._write_record(normalized)
+        return normalized
 
     def get(self, experiment_id: UUID) -> ExperimentRecord | None:
         record_id_str = str(experiment_id)
@@ -58,19 +74,21 @@ class ExperimentStore:
         if not filepath.exists():
             return None
 
-        with open(filepath) as f:
-            data = json.load(f)
-            record = ExperimentRecord.load_dict(data)
-            self._memory_cache[record_id_str] = record
-            return record
+        record, should_rewrite = self._read_record_file(filepath)
+        if should_rewrite:
+            self._write_record(record)
+        self._memory_cache[record_id_str] = record
+        return record
 
     def list_all(self, limit: int = 50) -> list[ExperimentRecord]:
         records: list[ExperimentRecord] = []
         for filepath in self.storage_dir.glob("*.json"):
             try:
-                with open(filepath) as f:
-                    data = json.load(f)
-                    records.append(ExperimentRecord.load_dict(data))
+                record, should_rewrite = self._read_record_file(filepath)
+                if should_rewrite:
+                    self._write_record(record)
+                self._memory_cache[str(record.experiment_id)] = record
+                records.append(record)
             except Exception:
                 logger.warning("Skipping unreadable experiment file %s", filepath.name)
                 continue

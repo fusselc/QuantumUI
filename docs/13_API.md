@@ -37,6 +37,8 @@ POST   /v1/experiments/{id}/export/github  Commit reviewed experiment to GitHub 
 
 > **Note (`v0.1.0`):** `GET /v1/experiments/{id}/export/colab` is currently present as a fail-closed stub explaining that Colab launch is unavailable in the local lab (download the `.ipynb` instead).
 
+Experiment responses include top-level `schema_version: "1.1.0"`. `GET /v1/experiments/{id}` returns RFC 9457 problem details when a saved file is unreadable (`422`, title `Experiment Record Unreadable`) or uses an unsupported schema version (`409`, title `Unsupported Experiment Schema`). List skips unreadable files so one damaged record cannot hide the rest of the private history.
+
 ### Templates
 
 ```

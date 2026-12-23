@@ -1,11 +1,14 @@
+import json
 import sys
 import unittest
 from importlib.metadata import version
 from pathlib import Path
+from uuid import UUID, uuid4
 
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(backend_dir))
 
+from app.api.router import store
 from app.main import app
 from fastapi.testclient import TestClient
 
@@ -40,9 +43,14 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(data["template_id"], "quantum-link")
         self.assertTrue("circuit.cx" in data["generated_code"] or "qc.cx" in data["generated_code"])
         self.assertTrue(data["validation_report"]["is_valid"])
+        self.assertEqual(data["schema_version"], "1.1.0")
+        self.assertEqual(data["provenance"]["schema_version"], "1.1.0")
         self.assertEqual(data["provenance"]["adapter_used"], "offline_generator")
         self.assertEqual(data["provenance"]["qiskit_version"], version("qiskit"))
         self.assertEqual(data["provenance"]["qiskit_aer_version"], version("qiskit-aer"))
+        self.assertTrue(data["sharing_state"]["private"])
+        self.assertFalse(data["sharing_state"]["dataset"])
+        self.assertFalse(data["provenance"]["hardware_confirmed"])
         self.assertIn("Hadamard", data["circuit_description"])
         self.assertTrue(data["circuit_operations"])
 
@@ -210,6 +218,7 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(saved.status_code, 200)
         self.assertTrue(saved.json()["sharing_state"]["private"])
         self.assertFalse(saved.json()["sharing_state"]["dataset"])
+        self.assertEqual(saved.json()["schema_version"], "1.1.0")
 
     def test_export_notebook(self):
         resp = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})
@@ -235,6 +244,151 @@ class TestAPI(unittest.TestCase):
         providers = resp.json()
         self.assertEqual([p["id"] for p in providers], ["aer_simulator"])
         self.assertTrue(all(p["type"] == "simulator" for p in providers))
+
+    def test_saved_run_records_required_provenance(self):
+        created = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})
+        self.assertEqual(created.status_code, 201)
+        exp_id = created.json()["experiment_id"]
+
+        executed = self.client.post(
+            f"/v1/experiments/{exp_id}/execute",
+            json={"execution_config": {"backend_id": "aer_simulator", "shots": 256, "seed_simulator": 7}},
+        )
+        self.assertEqual(executed.status_code, 200)
+        data = executed.json()
+        self.assertEqual(data["schema_version"], "1.1.0")
+        self.assertTrue(data["prompt_text"])
+        self.assertTrue(data["generated_code"])
+        self.assertGreaterEqual(len(data["code_version_history"]), 1)
+        self.assertEqual(data["code_version_history"][0]["author"], "ai")
+        self.assertEqual(data["execution_config"]["backend_id"], "aer_simulator")
+        self.assertEqual(data["execution_config"]["shots"], 256)
+        self.assertTrue(data["created_at"])
+        self.assertTrue(data["updated_at"])
+        self.assertTrue(data["sharing_state"]["private"])
+        self.assertFalse(data["provenance"]["hardware_confirmed"])
+        self.assertEqual(data["provenance"]["qiskit_version"], version("qiskit"))
+
+        run = data["execution_history"][0]
+        self.assertEqual(run["prompt_text"], data["prompt_text"])
+        self.assertEqual(run["author"], "ai")
+        self.assertEqual(run["code_version"], 1)
+        self.assertEqual(run["backend_id"], "aer_simulator")
+        self.assertEqual(run["shots"], 256)
+        self.assertTrue(run["completed_at"])
+        self.assertTrue(run["consent_private"])
+        self.assertFalse(run["hardware_confirmed"])
+
+        reloaded = self.client.get(f"/v1/experiments/{exp_id}")
+        self.assertEqual(reloaded.status_code, 200)
+        self.assertEqual(reloaded.json()["execution_history"][0]["shots"], 256)
+
+        listed = self.client.get("/v1/experiments")
+        self.assertEqual(listed.status_code, 200)
+        self.assertTrue(any(item["experiment_id"] == exp_id for item in listed.json()))
+
+    def test_user_edited_run_keeps_code_provenance(self):
+        created = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})
+        exp_id = created.json()["experiment_id"]
+        edited = "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.x(0)\nqc.measure(0, 0)\n"
+        validated = self.client.post(f"/v1/experiments/{exp_id}/validate", json={"code": edited})
+        self.assertEqual(validated.status_code, 200)
+        executed = self.client.post(
+            f"/v1/experiments/{exp_id}/execute",
+            json={"execution_config": {"backend_id": "aer_simulator", "shots": 64}, "code": edited},
+        )
+        self.assertEqual(executed.status_code, 200)
+        data = executed.json()
+        self.assertEqual(data["user_edited_code"], edited)
+        run = data["execution_history"][-1]
+        self.assertEqual(run["author"], "user")
+        self.assertGreaterEqual(run["code_version"], 2)
+        matching = [entry for entry in data["code_version_history"] if entry["code"] == edited]
+        self.assertTrue(matching)
+        self.assertEqual(matching[-1]["author"], "user")
+        self.assertEqual(run["code_version"], matching[-1]["version"])
+
+    def test_two_run_history_keeps_per_run_snapshots(self):
+        created = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})
+        exp_id = created.json()["experiment_id"]
+        first = self.client.post(
+            f"/v1/experiments/{exp_id}/execute",
+            json={"execution_config": {"backend_id": "aer_simulator", "shots": 32}},
+        )
+        second = self.client.post(
+            f"/v1/experiments/{exp_id}/execute",
+            json={"execution_config": {"backend_id": "aer_simulator", "shots": 48}},
+        )
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        history = second.json()["execution_history"]
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[0]["shots"], 32)
+        self.assertEqual(history[1]["shots"], 48)
+        for run in history:
+            self.assertEqual(run["backend_id"], "aer_simulator")
+            self.assertTrue(run["completed_at"])
+            self.assertTrue(run["consent_private"])
+            self.assertEqual(run["prompt_text"], second.json()["prompt_text"])
+
+    def test_get_unreadable_experiment_returns_problem_details(self):
+        experiment_id = uuid4()
+        path = store._file_path(experiment_id)
+        path.write_text("{ not json", encoding="utf-8")
+        try:
+            resp = self.client.get(f"/v1/experiments/{experiment_id}")
+            self.assertEqual(resp.status_code, 422)
+            detail = resp.json()["detail"]
+            self.assertEqual(detail["title"], "Experiment Record Unreadable")
+            self.assertIn(str(experiment_id), detail["detail"])
+            self.assertNotIn("Traceback", detail["detail"])
+        finally:
+            if path.exists():
+                path.unlink()
+            store._memory_cache.pop(str(experiment_id), None)
+
+    def test_get_future_schema_returns_conflict(self):
+        experiment_id = uuid4()
+        path = store._file_path(experiment_id)
+        payload = {
+            "schema_version": "2.0.0",
+            "experiment_id": str(experiment_id),
+            "prompt_text": "Future record",
+            "generated_code": "qc = QuantumCircuit(1)",
+        }
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        try:
+            resp = self.client.get(f"/v1/experiments/{experiment_id}")
+            self.assertEqual(resp.status_code, 409)
+            detail = resp.json()["detail"]
+            self.assertEqual(detail["title"], "Unsupported Experiment Schema")
+            self.assertIn("left unchanged", detail["detail"].lower())
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["schema_version"], "2.0.0")
+        finally:
+            if path.exists():
+                path.unlink()
+            store._memory_cache.pop(str(experiment_id), None)
+
+    def test_legacy_file_round_trip_through_api(self):
+        experiment_id = UUID("11111111-1111-4111-8111-111111111111")
+        fixture = Path(__file__).resolve().parent / "fixtures" / "experiment_records" / "unversioned_v010.json"
+        path = store._file_path(experiment_id)
+        path.write_text(fixture.read_text(encoding="utf-8"), encoding="utf-8")
+        store._memory_cache.pop(str(experiment_id), None)
+        try:
+            resp = self.client.get(f"/v1/experiments/{experiment_id}")
+            self.assertEqual(resp.status_code, 200)
+            data = resp.json()
+            self.assertEqual(data["schema_version"], "1.1.0")
+            self.assertEqual(data["prompt_text"], "Show superposition happen")
+            self.assertTrue(data["sharing_state"]["private"])
+            rewritten = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(rewritten["schema_version"], "1.1.0")
+        finally:
+            if path.exists():
+                path.unlink()
+            store._memory_cache.pop(str(experiment_id), None)
 
 
 if __name__ == "__main__":
