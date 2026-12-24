@@ -640,13 +640,15 @@ def test_unavailable_broker_and_runtime_fail_closed_with_no_silent_fallback(
     from sandbox.broker import SandboxBroker, SandboxBrokerError
 
     # Missing AF_UNIX (as on Windows Python 3.11) fails closed cleanly on both client and broker.
-    monkeypatch.delattr(socket, "AF_UNIX", raising=False)
-    with pytest.raises(SandboxUnavailableError, match="AF_UNIX"):
-        _connect_unix_socket("/run/quantumui-sandbox/broker.sock", timeout_seconds=1.0)
+    # Scope the patch so socket.AF_UNIX is restored before TestClient/asyncio creates its self-pipe on Linux.
+    with monkeypatch.context() as mp:
+        mp.delattr(socket, "AF_UNIX", raising=False)
+        with pytest.raises(SandboxUnavailableError, match="AF_UNIX"):
+            _connect_unix_socket("/run/quantumui-sandbox/broker.sock", timeout_seconds=1.0)
 
-    broker_no_af = SandboxBroker(image="quantumui-sandbox-worker:test", docker_bin="/usr/bin/docker")
-    with pytest.raises(SandboxBrokerError, match="AF_UNIX"):
-        broker_no_af.serve_unix_socket()
+        broker_no_af = SandboxBroker(image="quantumui-sandbox-worker:test", docker_bin="/usr/bin/docker")
+        with pytest.raises(SandboxBrokerError, match="AF_UNIX"):
+            broker_no_af.serve_unix_socket()
 
     monkeypatch.setenv("QUANTUMUI_SANDBOX_MODE", "container")
     monkeypatch.setenv("QUANTUMUI_SANDBOX_BROKER_SOCKET", "/run/quantumui-sandbox/missing.sock")
@@ -848,13 +850,15 @@ def test_oversized_response_rejected_while_reading_streaming() -> None:
     assert MAX_SANDBOX_PAYLOAD_BYTES == 10 * 1024 * 1024
 
     # Broker also rejects oversized client requests during receipt.
+    # Send exactly MAX_BROKER_REQUEST_BYTES + 1 so Linux AF_UNIX delivers the error envelope cleanly
+    # without issuing ECONNRESET for unread trailing bytes on close.
     broker = SandboxBroker(image="quantumui-sandbox-worker:test", docker_bin="/usr/bin/docker")
     client_sock, server_sock = socket.socketpair()
     server_thread = threading.Thread(target=broker.handle_client_socket, args=(server_sock,), daemon=True)
     server_thread.start()
     try:
         try:
-            client_sock.sendall(b"a" * (MAX_BROKER_REQUEST_BYTES + 1024))
+            client_sock.sendall(b"a" * (MAX_BROKER_REQUEST_BYTES + 1))
             client_sock.shutdown(socket.SHUT_WR)
         except OSError:
             pass
