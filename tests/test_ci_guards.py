@@ -1,13 +1,52 @@
 import os
+from pathlib import Path
 
 from app.main import app
 from fastapi.testclient import TestClient
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
 client = TestClient(app)
 
 
 def test_hardware_env_flag_disabled_by_default() -> None:
     assert os.getenv("QUANTUMUI_HARDWARE_ENABLED", "false").lower() == "false"
+
+
+def test_sandbox_mode_defaults_to_local() -> None:
+    assert os.getenv("QUANTUMUI_SANDBOX_MODE", "local").lower() == "local"
+
+
+def test_docker_socket_never_mounted_in_compose_or_dockerfiles() -> None:
+    for rel_path in ("docker-compose.yml", "backend/Dockerfile", "backend/sandbox/Dockerfile"):
+        content = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+        assert "docker.sock" not in content, f"{rel_path} must never mount or reference docker.sock"
+
+
+def test_sandbox_worker_dockerfile_is_minimal_non_root() -> None:
+    dockerfile = (REPO_ROOT / "backend" / "sandbox" / "Dockerfile").read_text(encoding="utf-8")
+    instructions = "\n".join(
+        line for line in dockerfile.splitlines() if line.strip() and not line.strip().startswith("#")
+    )
+    assert "FROM python:3.11-slim" in instructions
+    assert "USER 10001:10001" in instructions
+    assert 'ENTRYPOINT ["python", "-I", "/app/sandbox/entrypoint.py"]' in instructions
+    for forbidden in (
+        "backend/app/main.py",
+        "backend/app/api",
+        "backend/app/services/store.py",
+        "backend/sandbox/broker.py",
+        "frontend",
+        "data/",
+    ):
+        assert forbidden not in instructions, f"Worker Dockerfile must not include {forbidden}"
+
+
+def test_ci_workflow_enforces_sandbox_integration_and_coverage_floor() -> None:
+    ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "sandbox-integration:" in ci_yml
+    assert "backend/sandbox/Dockerfile" in ci_yml
+    assert "pytest -m container_integration" in ci_yml
+    assert "--cov-fail-under=83" in ci_yml
 
 
 def test_providers_endpoint_exposes_only_local_simulator() -> None:

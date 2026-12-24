@@ -57,14 +57,39 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         env:
           QUANTUMUI_HARDWARE_ENABLED: "false"
-        run: pytest -m "not hardware" --cov=app --cov-report=term-missing --cov-fail-under=83
+        run: pytest -m "not hardware and not container_integration" --cov=app --cov-report=term-missing --cov-fail-under=83
       # Windows leg is report-only for coverage: no coverage floor there.
       # The 83% floor is enforced on the ubuntu leg only.
       - name: Run Simulator-Only Backend Tests (Windows, coverage report-only — no floor)
         if: matrix.os == 'windows-latest'
         env:
           QUANTUMUI_HARDWARE_ENABLED: "false"
-        run: pytest -m "not hardware" --cov=app --cov-report=term-missing
+        run: pytest -m "not hardware and not container_integration" --cov=app --cov-report=term-missing
+
+  sandbox-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -e ".[dev]"
+      - name: Verify Docker Runtime Availability (Fail Closed)
+        run: |
+          docker version
+          docker info
+      - name: Build Dedicated Sandbox Worker Image
+        run: docker build -f backend/sandbox/Dockerfile -t quantumui-sandbox-worker:ci .
+      - name: Run Enforced Real-Container Sandbox Integration Tests
+        env:
+          QUANTUMUI_HARDWARE_ENABLED: "false"
+          QUANTUMUI_SANDBOX_IMAGE: "quantumui-sandbox-worker:ci"
+        run: pytest -m container_integration -v --tb=short
 
   frontend-build:
     runs-on: ubuntu-latest
