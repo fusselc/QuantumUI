@@ -7,7 +7,7 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 - **Repository:** `https://github.com/fusselc/QuantumUI`
 - **Current version:** `0.1.0` (local simulator lab)
 - **Active phase:** Phase 0 (Foundation) closing & Phase 1 (Private Simulator Lab MVP) gap-closing (`DEC-006`)
-- **Last updated:** 2026-12-23
+- **Last updated:** 2026-12-24
 
 ## What Is Built Today (v0.1.0 Baseline + Early Phase 2 Features)
 
@@ -35,21 +35,23 @@ QuantumUI/
 ├── .cursor/rules/quantumui.mdc     # Cursor auto-load rule pointer
 ├── .github/
 │   ├── dependabot.yml              # Weekly grouped dependency updates (pip, npm, github-actions)
-│   └── workflows/ci.yml            # CI checks (gitleaks secret-scan; backend ruff, mypy, pytest on ubuntu+windows matrix — 83% coverage floor ubuntu-enforced, windows report-only, matrix defined in U3b Unit 4 but not yet run on GitHub pending push approval; frontend lint, test, build; docker-build)
-├── backend/app/
-│   ├── main.py                     # FastAPI app, CORS, RFC 9457 error handling
-│   ├── api/router.py               # /v1/templates, /v1/experiments, /v1/providers
-│   ├── models/schemas.py           # Pydantic schemas
-│   ├── models/json_schema.py       # Canonical ExperimentRecord 1.1.0 JSON Schema export
-│   ├── models/experiment_record.v1.1.0.schema.json  # Committed ExperimentRecord JSON Schema
-│   └── services/                   # validation, generation, execution, sandbox_policy, sandbox_runner, sandbox_worker, sandbox_contract, noise_serialization, explanation, store, schema_migrate, export, templates
+│   └── workflows/ci.yml            # CI checks (gitleaks secret-scan; backend ruff, mypy, pytest on ubuntu+windows matrix — 83% coverage floor ubuntu-enforced, windows report-only; enforced ubuntu-latest sandbox-integration real-container job; frontend lint, test, build; docker-build)
+├── backend/
+│   ├── app/
+│   │   ├── main.py                 # FastAPI app, CORS, startup sandbox config validation, RFC 9457 error handling (422 & 503)
+│   │   ├── api/router.py           # /v1/templates, /v1/experiments, /v1/providers
+│   │   ├── models/schemas.py       # Pydantic schemas
+│   │   ├── models/json_schema.py   # Canonical ExperimentRecord 1.1.0 JSON Schema export
+│   │   ├── models/experiment_record.v1.1.0.schema.json  # Committed ExperimentRecord JSON Schema
+│   │   └── services/               # validation, generation, execution, circuit_metadata, container_runner, sandbox_policy, sandbox_runner, sandbox_worker, sandbox_contract, noise_serialization, explanation, store, schema_migrate, export, templates
+│   └── sandbox/                    # Option C disposable Linux worker image (Dockerfile, requirements.txt, entrypoint.py) & host-managed AF_UNIX broker (broker.py)
 ├── frontend/src/
 │   ├── api/client.ts               # Typed API client
 │   ├── types/index.ts              # Shared TypeScript interfaces
 │   ├── utils/lineDiff.ts           # Pure-TypeScript LCS line diff helper
 │   ├── styles/                     # WCAG 2.2 AA design tokens
 │   └── components/                 # StatusBadge, PromptBox, TemplateCard, CircuitVisualizer, CodePanel, CodeDiffPanel, ExecutionControlBar, ResultPanel, ResultComparisonPanel, SharingPanel
-├── tests/                          # Backend pytest suite (test_api, test_ci_guards, test_execution, test_execution_sandbox, test_experiment_schema, test_generation, test_golden_eval, test_sandbox_contract, test_store_and_export, test_validation) + evals/ (golden_prompts.json, runner.py) + fixtures/experiment_records/
+├── tests/                          # Backend pytest suite (test_api, test_ci_guards, test_container_runner, test_execution, test_execution_sandbox, test_experiment_schema, test_generation, test_golden_eval, test_sandbox_contract, test_store_and_export, test_validation) + integration/test_docker_sandbox.py + evals/ (golden_prompts.json, runner.py) + fixtures/experiment_records/
 └── docs/                           # Reference specs (00_PROJECT.md .. 21_FRONTEND.md) & reviews/
 ```
 
@@ -63,7 +65,10 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 
 ## Open Phase 0 Risks
 
-- **Local-mode execution sandbox is defense-in-depth only — multi-tenant hosting requires OS/container isolation (`DEC-008`, amended 2026-12-15 for U3b):** Unit `U3` (`feature/execution-sandbox`) eliminated in-process `exec()` in `backend/app/services/execution.py` and added closed symbol proxies, AST file-I/O/attribute bans, a scrubbed-env `python -I` subprocess (10s shared child budget since U3b Unit 3), Windows Job Object / Linux `RLIMIT_AS` memory caps, QPY/JSON-only return data, and a `sys.addaudithook` tripwire. U3b (`fix/sandbox-hardening`, Units 1–4, pushed to origin) then moved transpile-depth + Aer simulation into the child in simulate mode (pre-tripwire priming; tripwire unchanged), added the decompose-expanded 5000-operation child gate, runner QPY decoded-length/single-circuit hardening, parent-side counts validation, and the ubuntu+windows CI matrix (defined; **not yet run on GitHub — the workflow triggers on main/PR only, so pushing this branch does not run it**). Residual limitations: `sys.addaudithook` is a tripwire (not a boundary against native C/C++ extensions); macOS Mach VM does not enforce `RLIMIT_AS` (darwin has no OS memory cap — open limitation, no macOS CI leg); QPY loading still runs in the parent in both modes (bounded by the child gate plus 10 MiB stdout/decode caps); the Ubuntu CI leg has not yet exercised Aer-in-child under `RLIMIT_AS` post-priming or cross-platform seeded 20-qubit determinism on GitHub; direct `repeat()` circuits fail safely in-child with a plain-English message (a `repeat()` block cannot be run directly; build it with `compose()` instead) because simulation intentionally runs the original circuit (transpile is depth-only; the parent maps the internal Aer `unknown instruction: circuit-*` trigger to that message). **Gate:** Hosted multi-tenant mode MUST implement Option C (`--network=none --read-only` container or `nsjail`/`bubblewrap`) before serving untrusted multi-user traffic.
+- **Execution sandbox posture & remaining limitations (`DEC-008`, `DEC-010`):**
+  - **Local default (`QUANTUMUI_SANDBOX_MODE=local`, `DEC-008`):** Zero-Docker single-user development remains the default via the scrubbed-env `python -I` subprocess sandbox (`sandbox_runner.py`, `sandbox_worker.py`) with closed `FrozenModuleProxy` allowlisting, AST bans, 20-qubit / 5000 top-level & decompose-expanded op caps, 10 s shared timeout, Windows Job Object / Linux `RLIMIT_AS` caps, and `sys.addaudithook` tripwire. Residual local-mode limitations remain: `sys.addaudithook` is a tripwire (not a native C/C++ boundary), **macOS (`darwin`) Mach VM does not enforce `RLIMIT_AS` (no OS memory cap on macOS)**, and local mode still deserializes QPY on the host.
+  - **Option C disposable Linux container isolation (`QUANTUMUI_SANDBOX_MODE=container`, `DEC-010`, PR 1 + PR 2):** Dedicated non-root (`10001:10001`) `python:3.11-slim` worker image (`backend/sandbox/Dockerfile`, `entrypoint.py`), host-managed `AF_UNIX` broker (`backend/sandbox/broker.py`, no `docker.sock` in FastAPI or worker containers), fixed policy (`--rm --network none --read-only --tmpfs /tmp:rw,size=64m --user 10001:10001 --cap-drop ALL --security-opt no-new-privileges --memory 1g --memory-swap 1g --cpus 1 --pids-limit 64`), 10 s deadline, explicit `docker rm -f` cleanup, fail-closed Linux `RLIMIT_AS`/`RLIMIT_CPU` verification inside the container, QPY and `NoiseModel` reconstruction confined inside the container, JSON-only `SandboxExecutionContract` (`<= 10 MiB` streaming cap), fail-closed HTTP `503` (`SandboxUnavailableError`) with zero silent fallback to subprocess, and enforced `sandbox-integration` CI job on `ubuntu-latest`. Verified `ubuntu-latest` spike baseline: ~153 MiB image, ~40 s build, ~0.90–0.96 s median wall time, 74–79 MiB peak cgroup memory, non-conflicting ~1.71 GiB inner `RLIMIT_AS` vs. 1 GiB cgroup `memory.max`.
+  - **Remaining container/architecture gates:** Standard `runc` containers share the host Linux kernel — hostile public multi-tenant deployments should evaluate a `gVisor` (`runsc`) or microVM runtime gate before public internet exposure. Direct `repeat()` circuits without `compose()` continue to fail safely with plain-English guidance. The Phase 0 core architecture review (`docs/reviews/2026-12-architecture-review.md`) remains open and unsigned pending maintainer sign-off.
 
 ## Active Task Queue (Phase 0 Exit & Phase 1 Gap-Closing)
 
@@ -87,8 +92,12 @@ Do not implement any of the following until `STATUS.md` and `IMPLEMENTATION_PLAN
 ## Verification Commands
 
 ```bash
-# Backend tests (required today — simulator-only with coverage floor, includes golden-set evaluation suite)
-pytest -m "not hardware" --cov=app --cov-report=term-missing --cov-fail-under=83
+# Backend tests (required today — simulator-only without Docker, enforced 83% coverage floor on Ubuntu)
+pytest -m "not hardware and not container_integration" --cov=app --cov-report=term-missing --cov-fail-under=83
+
+# Real-container isolation integration tests (Linux host with Docker; enforced in CI sandbox-integration job)
+docker build -f backend/sandbox/Dockerfile -t quantumui-sandbox-worker:ci .
+QUANTUMUI_SANDBOX_IMAGE=quantumui-sandbox-worker:ci pytest -m container_integration -v
 
 # Run golden-set Qiskit evaluation suite directly or print category summary
 pytest tests/test_golden_eval.py
