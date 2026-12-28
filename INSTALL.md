@@ -41,10 +41,11 @@ Navigate to `http://localhost:5173`.
 
 ## Running Tests
 ```bash
-# Run backend lint, type check, and test suite (from repository root)
+# Run backend lint, formatting, type check, and simulator-only test suite (no Docker required)
 ruff check backend tests
+ruff format --check backend tests
 mypy backend
-pytest
+pytest -m "not hardware and not container_integration" --cov=app --cov-report=term-missing --cov-fail-under=83
 
 # Run frontend lint, unit/accessibility tests, and production build
 cd frontend
@@ -52,6 +53,34 @@ npm run lint
 npm test
 npm run build
 ```
+
+---
+
+## Optional: Container-Isolated Sandbox Mode (Linux Host with Docker)
+
+By default, QuantumUI runs in local single-user mode (`QUANTUMUI_SANDBOX_MODE=local`) with no Docker dependency. On Linux hosts that need OS-level container isolation (`DEC-010`), run the dedicated host-managed sandbox broker outside FastAPI (never mount `/var/run/docker.sock` into the FastAPI or worker containers):
+
+```bash
+# 1. Build the minimal non-root (10001:10001) sandbox worker image from the repo root
+docker build -f backend/sandbox/Dockerfile -t quantumui-sandbox-worker:local .
+
+# 2. Start the host-managed Unix-domain-socket broker (restricted 0600 socket)
+python backend/sandbox/broker.py \
+  --socket-path /tmp/quantumui-sandbox/broker.sock \
+  --image quantumui-sandbox-worker:local \
+  --max-concurrent 4
+
+# 3. Start FastAPI pointing at the broker socket (fails closed with HTTP 503 if unavailable; never falls back)
+QUANTUMUI_SANDBOX_MODE=container \
+QUANTUMUI_SANDBOX_BROKER_SOCKET=/tmp/quantumui-sandbox/broker.sock \
+uvicorn app.main:app --app-dir backend --port 8000
+
+# 4. Run the real-container isolation integration suite (Linux + Docker required; fails rather than skips)
+docker build -f backend/sandbox/Dockerfile -t quantumui-sandbox-worker:ci .
+QUANTUMUI_SANDBOX_IMAGE=quantumui-sandbox-worker:ci pytest -m container_integration -v
+```
+
+> **Security & platform notes:** Container mode uses Linux `AF_UNIX` sockets and Docker cgroup v2 (`--network none --read-only --tmpfs /tmp:rw,size=64m --user 10001:10001 --cap-drop ALL --security-opt no-new-privileges --memory 1g --memory-swap 1g --cpus 1 --pids-limit 64`). Hostile public multi-tenant deployments should additionally evaluate a `gVisor` (`runsc`) or microVM runtime gate to isolate the shared Linux kernel. Local subprocess mode (`QUANTUMUI_SANDBOX_MODE=local`) remains single-user defense-in-depth only and has no OS memory cap on macOS (`darwin`).
 
 ---
 

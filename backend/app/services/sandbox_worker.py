@@ -82,15 +82,28 @@ def _read_linux_vmsize_bytes() -> int | None:
     return None
 
 
-def _apply_posix_resource_limits(timeout_seconds: float, linux_headroom_bytes: int) -> None:
+def _apply_posix_resource_limits(
+    timeout_seconds: float,
+    linux_headroom_bytes: int,
+    *,
+    require_linux_limits: bool = False,
+) -> None:
     """Apply OS-supported POSIX resource limits after Qiskit imports complete.
 
     - Linux: enforces RLIMIT_CPU and RLIMIT_AS (current VmSize + headroom).
     - macOS: enforces RLIMIT_CPU (RLIMIT_AS is not enforced reliably by macOS Mach VM).
     - Windows: memory cap is enforced externally by the parent via a Win32 Job Object.
+    - When `require_linux_limits=True` (container mode), fails closed with RuntimeError
+      if not running on Linux, if /proc/self/status VmSize cannot be read, or if either
+      RLIMIT_CPU or RLIMIT_AS cannot be applied and verified via getrlimit().
     """
     if sys.platform == "win32":
+        if require_linux_limits:
+            raise RuntimeError("Container sandbox mode requires Linux POSIX resource limits (RLIMIT_CPU/RLIMIT_AS).")
         return
+
+    if require_linux_limits and not sys.platform.startswith("linux"):
+        raise RuntimeError("Container sandbox mode requires Linux POSIX resource limits (RLIMIT_CPU/RLIMIT_AS).")
 
     import resource
 
@@ -99,19 +112,43 @@ def _apply_posix_resource_limits(timeout_seconds: float, linux_headroom_bytes: i
         soft_cpu, hard_cpu = resource.getrlimit(resource.RLIMIT_CPU)
         new_cpu = cpu_seconds if hard_cpu == resource.RLIM_INFINITY else min(cpu_seconds, hard_cpu)
         resource.setrlimit(resource.RLIMIT_CPU, (new_cpu, new_cpu))
-    except (OSError, ValueError):
-        pass
+        if require_linux_limits:
+            applied_soft_cpu, applied_hard_cpu = resource.getrlimit(resource.RLIMIT_CPU)
+            if (
+                applied_soft_cpu == resource.RLIM_INFINITY
+                or applied_hard_cpu == resource.RLIM_INFINITY
+                or applied_soft_cpu <= 0
+                or applied_soft_cpu > new_cpu
+                or applied_hard_cpu != applied_soft_cpu
+            ):
+                raise RuntimeError("Failed to verify applied RLIMIT_CPU in container sandbox.")
+    except (OSError, ValueError) as exc:
+        if require_linux_limits:
+            raise RuntimeError(f"Failed to apply RLIMIT_CPU in container sandbox: {exc}") from exc
 
     if sys.platform.startswith("linux"):
-        vmsize = _read_linux_vmsize_bytes() or 0
-        target_as = max(LINUX_MEMORY_MIN_BYTES, vmsize + linux_headroom_bytes)
+        vmsize = _read_linux_vmsize_bytes()
+        if require_linux_limits and (vmsize is None or vmsize <= 0):
+            raise RuntimeError("Could not read process VmSize from /proc/self/status in container sandbox.")
+        target_as = max(LINUX_MEMORY_MIN_BYTES, (vmsize or 0) + linux_headroom_bytes)
         try:
             _soft_as, hard_as = resource.getrlimit(resource.RLIMIT_AS)
             if hard_as != resource.RLIM_INFINITY:
                 target_as = min(target_as, hard_as)
             resource.setrlimit(resource.RLIMIT_AS, (target_as, target_as))
-        except (OSError, ValueError):
-            pass
+            if require_linux_limits:
+                applied_soft_as, applied_hard_as = resource.getrlimit(resource.RLIMIT_AS)
+                if (
+                    applied_soft_as == resource.RLIM_INFINITY
+                    or applied_hard_as == resource.RLIM_INFINITY
+                    or applied_soft_as <= 0
+                    or applied_soft_as > target_as
+                    or applied_hard_as != applied_soft_as
+                ):
+                    raise RuntimeError("Failed to verify applied RLIMIT_AS in container sandbox.")
+        except (OSError, ValueError) as exc:
+            if require_linux_limits:
+                raise RuntimeError(f"Failed to apply RLIMIT_AS in container sandbox: {exc}") from exc
 
 
 def _emit(payload: dict[str, Any]) -> None:
@@ -145,6 +182,9 @@ def main() -> int:
         simulate = request.get("simulate", False)
         if not isinstance(simulate, bool):
             raise ValueError("Invalid simulate flag in sandbox request.")
+        require_linux_limits = request.get("require_linux_limits", False)
+        if not isinstance(require_linux_limits, bool):
+            raise ValueError("Invalid require_linux_limits flag in sandbox request.")
         shots: int | None = None
         seed_simulator: int | None = None
         optimization_level: int | None = None
@@ -214,7 +254,15 @@ def main() -> int:
     exports = load_allowed_symbol_exports(include_noise=include_noise, max_qubits=max_qubits)
     safe_builtins = build_safe_builtins(exports)
 
-    _apply_posix_resource_limits(timeout_seconds=timeout_seconds, linux_headroom_bytes=linux_headroom)
+    try:
+        _apply_posix_resource_limits(
+            timeout_seconds=timeout_seconds,
+            linux_headroom_bytes=linux_headroom,
+            require_linux_limits=require_linux_limits,
+        )
+    except RuntimeError as exc:
+        _emit({"ok": False, "error_type": "SandboxProtectionError", "error": str(exc)})
+        return 2
     _install_audit_tripwire()
 
     namespace: dict[str, Any] = {"__builtins__": safe_builtins}

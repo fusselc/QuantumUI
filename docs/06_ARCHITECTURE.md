@@ -39,7 +39,11 @@ Performs static analysis, import/dependency checks, circuit-construction checks,
 
 ### Execution Service
 
-Wraps quantum backends behind a provider-neutral interface. The default path uses local or cloud simulators; hardware execution is a separate, explicitly confirmed path. IBM's Qiskit Runtime primitives model — Sampler and Estimator, executed as jobs, sessions, or batches, on simulators or real backends — is the reference execution pattern this service is designed around.
+Wraps quantum backends behind a provider-neutral interface. The default path uses local Qiskit Aer simulation; hardware execution is a separate, explicitly confirmed path. IBM's Qiskit Runtime primitives model — Sampler and Estimator, executed as jobs, sessions, or batches, on simulators or real backends — is the reference execution pattern this service is designed around.
+
+Execution supports two isolation backends sharing the same versioned JSON-only `SandboxExecutionContract` (`backend/app/services/sandbox_contract.py`):
+- **Local subprocess mode (`QUANTUMUI_SANDBOX_MODE=local`, default):** Defense-in-depth scrubbed-env `python -I` child process (`sandbox_runner.py` / `sandbox_worker.py`) for zero-Docker single-user development (`DEC-008`).
+- **Host-brokered container mode (`QUANTUMUI_SANDBOX_MODE=container`, Option C, `DEC-010`):** FastAPI communicates over a restricted local Unix-domain socket (`AF_UNIX`) with a separate host-managed broker (`backend/sandbox/broker.py`) that spawns one disposable `--network none --read-only` non-root (`10001:10001`) worker container per request (`backend/sandbox/Dockerfile`, `backend/sandbox/entrypoint.py`). Neither FastAPI nor worker containers ever mount `/var/run/docker.sock`, QPY and `NoiseModel` deserialization remain strictly inside the container, and unavailable broker/runtime/protections fail closed with HTTP `503` without ever falling back to subprocess execution.
 
 ### Explanation Service
 
@@ -77,7 +81,7 @@ Implements consent capture, secret/PII filtering, moderation queueing, dataset s
 
 ## Deployment Model
 
-QuantumUI supports two deployment shapes: a hosted multi-user service, and a self-hosted/local instance for individuals, classrooms, or institutions that want full data control. Both shapes share the same core service contracts so features stay consistent regardless of deployment. In local/self-hosted mode (`v0.1.0`), these service boundaries are packaged as decoupled Python modules within a single FastAPI process (`DEC-007` in `16_DECISIONS.md`) while preserving strict adapter and orchestration interfaces for future service extraction.
+QuantumUI supports two deployment shapes: a hosted multi-user service, and a self-hosted/local instance for individuals, classrooms, or institutions that want full data control. Both shapes share the same core service contracts so features stay consistent regardless of deployment. In local/self-hosted mode (`v0.1.0`), these service boundaries are packaged as decoupled Python modules within a single FastAPI process (`DEC-007` in `16_DECISIONS.md`) while preserving strict adapter and orchestration interfaces for future service extraction. On Linux hosts requiring OS-level execution isolation (`DEC-010`), operators run the host-managed `backend/sandbox/broker.py` alongside the FastAPI app and set `QUANTUMUI_SANDBOX_MODE=container`; hostile public multi-tenant deployments should additionally evaluate a `gVisor` (`runsc`) or microVM container runtime gate to isolate the shared Linux kernel.
 
 ## Related Documents
 

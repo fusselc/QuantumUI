@@ -14,6 +14,8 @@ Experiment-record tests (`tests/test_experiment_schema.py`) must cover load-time
 
 Adapter conformance tests (`tests/test_adapter_conformance.py`) must verify that the offline generator, local Aer provider, and deterministic fakes satisfy the `GenerationAdapter` and `ExecutionProvider` protocols, including fail-closed unknown prompts, crypto refusals, and simulator-only defaults.
 
+Container sandbox unit tests (`tests/test_container_runner.py`) and contract tests (`tests/test_sandbox_contract.py`) run without Docker on both Windows and Ubuntu (`backend-tests` CI matrix, preserving the 83% Ubuntu coverage floor), verifying default local mode without Docker, explicit container mode over Unix-domain-socket/socketpair framing, streaming rejection of responses `> 10 MiB` during receipt, invalid/incomplete JSON and forbidden QPY/noise fields, timeout and explicit `docker rm -f` cleanup, missing runtime protections rejected (cgroup limits, non-root image user, socket permissions, fail-closed Linux `RLIMIT_AS`/`RLIMIT_CPU`), and HTTP `503` fail-closed behavior with zero silent fallback to subprocess.
+
 ### Integration Tests
 
 Cover service-to-service flows: generation → validation → simulator execution → explanation → save, and the four independent sharing toggles never cross-activating each other.
@@ -32,7 +34,7 @@ Automated checks for contrast, focus-indicator presence/size, target size, and k
 
 ### Execution/Provider Tests
 
-Simulator-backed tests run in CI on every change. Real-hardware integration tests run in a separate, rate-limited, manually triggered pipeline to avoid consuming shared quantum compute on every commit.
+Simulator-backed unit and API tests run in CI on every change (`pytest -m "not hardware and not container_integration"`, with an enforced 83% coverage floor on `ubuntu-latest` and report-only coverage on `windows-latest`). Real-container isolation tests (`tests/integration/test_docker_sandbox.py`, marker `container_integration`) run in the enforced `sandbox-integration` CI job on `ubuntu-latest`, which builds `backend/sandbox/Dockerfile`, starts a real `AF_UNIX` `SandboxBroker`, and verifies ideal/noisy Bell runs, seeded counts/depths/noise metadata, 20-qubit execution, oversized/expanded-op rejection, non-root UID `10001:10001`, read-only root FS, `--network none`, PID/tmpfs/memory limits, timeout cleanup, distinct container IDs, zero cross-request state, and JSON-only output (failing — never skipping — if Docker or any isolation check fails). Real-hardware integration tests remain deselected (`not hardware`) in standard CI.
 
 ## Test Data and Fixtures
 

@@ -59,6 +59,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 markers = [
     "hardware: marks tests requiring external quantum hardware (deselected in CI)",
+    "container_integration: marks real Linux Docker container sandbox integration tests (enforced in CI sandbox-integration job)",
 ]
 
 [tool.coverage.run]
