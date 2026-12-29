@@ -83,3 +83,12 @@ def test_non_simulator_backend_execution_rejected_even_with_token() -> None:
     get_resp = client.get(f"/v1/experiments/{exp_id}")
     assert get_resp.status_code == 200
     assert get_resp.json()["execution_result"]["raw_result"] is None
+
+
+def test_local_development_ports_bind_to_loopback() -> None:
+    compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    mappings = {line.strip() for line in compose.splitlines() if line.strip().startswith('- "')}
+    assert mappings == {'- "127.0.0.1:8000:8000"', '- "127.0.0.1:5173:80"'}
+    vite = (REPO_ROOT / "frontend" / "vite.config.ts").read_text(encoding="utf-8")
+    assert "host: '127.0.0.1'" in vite
+    assert "host: true" not in vite
