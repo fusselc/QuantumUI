@@ -27,6 +27,9 @@ class TestAPI(unittest.TestCase):
     def test_get_templates(self):
         resp = self.client.get("/v1/templates")
         self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("x-ratelimit-limit", resp.headers)
+        self.assertNotIn("x-ratelimit-remaining", resp.headers)
+        self.assertNotIn("x-ratelimit-reset", resp.headers)
         templates = resp.json()
         self.assertGreaterEqual(len(templates), 8)
         template_ids = {t["template_id"] for t in templates}
