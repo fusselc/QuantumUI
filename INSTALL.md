@@ -2,7 +2,7 @@
 
 ## Prerequisites
 - Python 3.11 or higher
-- Node.js 20 or higher
+- Node.js 22.12+ on the Node 22 line (or supported current LTS)
 - Git
 - [gitleaks](https://github.com/gitleaks/gitleaks) (recommended for local pre-commit secret scanning: `winget install --id Gitleaks.Gitleaks -e` on Windows or `brew install gitleaks` on macOS)
 
@@ -18,28 +18,36 @@ cd QuantumUI
 
 ### 2. Configure Backend
 Run from the repository root (`pyproject.toml` is the canonical source of truth for Python dependencies):
-```bash
-python -m venv .venv
-source .venv/bin/activate   # On Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-cp .env.example .env
-pre-commit install
-uvicorn app.main:app --app-dir backend --reload --port 8000
+Windows PowerShell (activation is not required):
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -e ".[dev]"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
+
+macOS/Linux:
+```bash
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt -e ".[dev]"
+.venv/bin/python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
+For contributing, activate your environment and optionally run `pre-commit install`.
 
 ### 3. Configure Frontend
 In a new terminal:
 ```bash
 cd frontend
-cp .env.example .env
-npm install
+npm ci
 npm run dev
 ```
-Navigate to `http://localhost:5173`.
+Navigate to `http://localhost:5173`. The local servers listen only on loopback by default. Docker Compose also publishes ports only on loopback and is a single-user local development path, not the dedicated sandbox broker.
+
+The backend uses environment variables, not automatic root `.env` loading. Set optional variables in your shell or explicitly supply Uvicorn's `--env-file` option with an environment file. Copying `.env.example` is not necessary for default setup.
 
 ---
 
 ## Running Tests
+With the virtual environment activated, run:
 ```bash
 # Run backend lint, formatting, type check, and simulator-only test suite (no Docker required)
 ruff check backend tests
@@ -86,7 +94,7 @@ QUANTUMUI_SANDBOX_IMAGE=quantumui-sandbox-worker:ci pytest -m container_integrat
 
 ## Secrets Handling
 
-- **Local `.env` only:** Copy `.env.example` to `.env` if you customize local settings (such as `QUANTUMUI_DATA_DIR`). `.env` and `.env.*` (except `.env.example`) are gitignored and must never be committed. No external LLM API keys or IBM Quantum tokens are required or active in `v0.1.0`.
+- **Local `.env` only:** If you customize local settings (such as `QUANTUMUI_DATA_DIR`), set environment variables in your shell or explicitly load a local `.env` file. `.env` and `.env.*` (except `.env.example`) are gitignored and must never be committed. No external LLM API keys or IBM Quantum tokens are required or active in `v0.1.0`.
 - **Automated scanning:** Local `pre-commit` hooks (`gitleaks` + `detect-private-key`) and the CI `secret-scan` job check commits for credentials before merge.
 - **If a real secret is ever exposed:**
   1. **Rotate/revoke the credential at the issuing provider immediately** (for example, OpenAI, Anthropic, IBM Quantum, or GitHub). Do this *before* any git cleanup.
