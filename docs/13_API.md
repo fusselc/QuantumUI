@@ -17,7 +17,7 @@ The API is versioned in the URL path (for example, `/v1/experiments`), since pat
 
 ## Core Resources
 
-Status markers below distinguish endpoints active in local `v0.1.0` from endpoints scheduled in Phase 1 gap-closing (`Unit U6`) or later roadmap phases (`05_ROADMAP.md`).
+Status markers below distinguish endpoints active in local `v0.1.0` from endpoints scheduled in Phase 1 gap-closing (`Unit U7`) or later roadmap phases (`05_ROADMAP.md`).
 
 ### Experiments
 
@@ -27,11 +27,11 @@ GET    /v1/experiments                     List experiments (limit today; cursor
 GET    /v1/experiments/{id}                Retrieve one                                    [active v0.1.0]
 POST   /v1/experiments/{id}/generate       Request or regenerate code                      [active v0.1.0]
 POST   /v1/experiments/{id}/validate       Run static validation                           [active v0.1.0]
-POST   /v1/experiments/{id}/approve        Record explicit execution approval              [scheduled Unit U6]
+POST   /v1/experiments/{id}/approve        Record explicit execution approval              [scheduled Unit U7]
 POST   /v1/experiments/{id}/execute        Submit for execution (simulator default)        [active v0.1.0]
-GET    /v1/experiments/{id}/status         Poll execution status                           [scheduled Unit U6]
+GET    /v1/experiments/{id}/status         Poll execution status                           [scheduled Unit U7]
 POST   /v1/experiments/{id}/sharing        Set one sharing flag (repository/dataset/social/research_package) [active fail-closed guard; publishing Phase 5/6]
-POST   /v1/experiments/{id}/export/notebook Export runnable Jupyter notebook               [scheduled Unit U6; GET alias active in v0.1.0]
+POST   /v1/experiments/{id}/export/notebook Export runnable Jupyter notebook               [scheduled Unit U7; GET alias active in v0.1.0]
 POST   /v1/experiments/{id}/export/github  Commit reviewed experiment to GitHub            [planned Phase 3]
 ```
 
@@ -50,7 +50,7 @@ GET    /v1/templates/{id}                  [active v0.1.0]
 
 ```
 GET    /v1/providers                       List configured execution providers             [active v0.1.0]
-GET    /v1/providers/{id}/backends         List available backends (simulator/hardware)    [scheduled Unit U6]
+GET    /v1/providers/{id}/backends         List available backends (simulator/hardware)    [scheduled Unit U7]
 ```
 
 ## Pagination
@@ -77,7 +77,7 @@ State-changing requests that could trigger real hardware execution (`POST /v1/ex
 
 ## Rate Limiting
 
-In hosted multi-user deployments, standard responses include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers, with stricter limits on hardware-execution endpoints to protect shared provider capacity. Local single-user deployments do not enforce rate limits and should not emit synthetic rate-limit headers (hardcoded placeholder headers are scheduled for removal in Unit U6).
+Hosted multi-user deployments may later emit `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers, with stricter limits on hardware-execution endpoints to protect shared provider capacity. The local single-user lab does not enforce rate limits and does not emit those headers. Placeholder `X-RateLimit-*` values are not part of the local API contract.
 
 ## Documentation Format
 

@@ -54,6 +54,8 @@ ruff check backend tests
 ruff format --check backend tests
 mypy backend
 pytest -m "not hardware and not container_integration" --cov=app --cov-report=term-missing --cov-fail-under=83
+pytest tests/test_golden_eval.py
+python tests/evals/runner.py
 
 # Run frontend lint, unit/accessibility tests, and production build
 cd frontend

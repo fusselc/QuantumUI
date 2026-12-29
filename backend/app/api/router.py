@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import JSONResponse
 
 from app.models.schemas import (
@@ -151,9 +151,7 @@ def require_experiment(experiment_id: UUID) -> ExperimentRecord:
 
 
 @router.get("/templates", response_model=list[Template])
-def get_all_templates(response: Response) -> list[Template]:
-    response.headers["X-RateLimit-Limit"] = "100"
-    response.headers["X-RateLimit-Remaining"] = "99"
+def get_all_templates() -> list[Template]:
     return list_templates()
 
 
