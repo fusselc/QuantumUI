@@ -130,6 +130,14 @@ Consequences:
   - Direct `repeat()` circuits without `compose()` continue to fail safely with plain-English guidance because simulation intentionally runs the original circuit (transpile is depth-only).
   - Phase 0 architecture review (`docs/reviews/2026-12-architecture-review.md`) remains open for maintainer sign-off.
 
+### [DEC-011] Provider-neutral generation and execution adapter protocols
+
+Date: 2026-12-23
+Status: Accepted
+Context: `DEC-002` requires provider-neutral generation and execution interfaces, but v0.1.0 still resolved a hardcoded offline matcher and called sandboxed Aer execution directly from `ExecutionService` and `router.py`. Adding later open-model or hardware providers would otherwise couple calling code to one implementation.
+Decision: Define runtime-checkable `GenerationAdapter` and `ExecutionProvider` protocols with typed drafts, health, and capability metadata. Resolve the production defaults `offline_generator` and `aer_simulator` through a fail-closed registry. Keep `LocalAerExecutionProvider` as a wrapper around the existing sandbox path, keep `/v1/` request and response shapes unchanged, and use deterministic fake adapters only in tests. Hosted-model and hardware providers remain unregistered and unavailable in this phase.
+Consequences: Later adapters can be added behind the same protocols without changing the private simulator API. Unknown names fail closed. U7 still owns orchestration, approval, and job-status HTTP endpoints.
+
 ## Maintaining This Log
 
 Add a new entry for any decision that changes a documented default, a public interface, a safety boundary, or a sharing/consent behavior. Superseding an old decision requires updating its status and linking the new entry, never silently deleting history.

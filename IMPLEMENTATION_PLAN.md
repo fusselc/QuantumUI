@@ -16,7 +16,7 @@ Provide an end-to-end, fully functional Phase 1 MVP of QuantumUI: an open-source
 - `app/models/schemas.py`: Pydantic schemas for templates, experiments, validation reports, and execution results.
 - `app/api/router.py`: REST endpoints for `/v1/templates`, `/v1/experiments`, `/v1/providers`.
 - `app/services/validation.py`: AST static validation, import restrictions, and blocked crypto-attack screening.
-- `app/services/generation.py`: Swappable `ModelAdapter` interface (offline template matcher active in v0.1.0).
+- `app/services/generation.py`: Offline template matcher, resolved through the swappable `GenerationAdapter` protocol in `app/services/adapters.py`.
 - `app/services/execution.py`: Quantum execution engine with local Aer simulation, matrix fallback, transpilation, and telemetry.
 - `app/services/explanation.py`: Beginner, Intermediate, and Technical explanation generators with uncertainty flags.
 - `app/services/store.py`: File-backed atomic experiment store with version history.

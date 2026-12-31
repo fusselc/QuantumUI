@@ -12,6 +12,8 @@ Cover individual functions: intent parsing, code-draft formatting, validation ru
 
 Experiment-record tests (`tests/test_experiment_schema.py`) must cover load-time migration from unversioned v0.1.0 / `1.0.0` files, idempotent rewrite to schema `1.1.0`, fail-closed handling of corrupt files and future schema versions, derived private-by-default sharing state, JSON Schema drift against `backend/app/models/experiment_record.v1.1.0.schema.json`, and provenance completeness for every saved run (prompt, generated/edited code provenance, backend, shot count, timestamp, consent flag).
 
+Adapter conformance tests (`tests/test_adapter_conformance.py`) must verify that the offline generator, local Aer provider, and deterministic fakes satisfy the `GenerationAdapter` and `ExecutionProvider` protocols, including fail-closed unknown prompts, crypto refusals, and simulator-only defaults.
+
 Container sandbox unit tests (`tests/test_container_runner.py`) and contract tests (`tests/test_sandbox_contract.py`) run without Docker on both Windows and Ubuntu (`backend-tests` CI matrix, preserving the 83% Ubuntu coverage floor), verifying default local mode without Docker, explicit container mode over Unix-domain-socket/socketpair framing, streaming rejection of responses `> 10 MiB` during receipt, invalid/incomplete JSON and forbidden QPY/noise fields, timeout and explicit `docker rm -f` cleanup, missing runtime protections rejected (cgroup limits, non-root image user, socket permissions, fail-closed Linux `RLIMIT_AS`/`RLIMIT_CPU`), and HTTP `503` fail-closed behavior with zero silent fallback to subprocess.
 
 ### Integration Tests

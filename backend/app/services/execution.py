@@ -170,82 +170,92 @@ def _result_from_contract(
     )
 
 
+def run_simulator_with_view(
+    code_str: str,
+    config: ExecutionConfig,
+) -> tuple[ExecutionResult, SandboxCircuitView | None]:
+    """Run validated circuits through the configured local or container sandbox."""
+    sandbox_config = load_sandbox_config()
+
+    report: ValidationReport = validate_code(code_str)
+    if not report.is_valid:
+        details = "; ".join(report.errors) if report.errors else "The circuit did not pass the safety checks."
+        return _failed(f"This circuit did not pass checks. {details}"), None
+
+    if config.backend_id != SIMULATOR_ID:
+        return _failed("Hardware is not available in this version. Runs stay on the local simulator."), None
+
+    if sandbox_config.mode == "container":
+        try:
+            contract = run_simulation_in_container(
+                code_str,
+                shots=config.shots,
+                seed_simulator=config.seed_simulator,
+                optimization_level=config.transpiler_settings.optimization_level,
+                timeout_seconds=sandbox_config.timeout_seconds,
+            )
+        except SandboxExecutionError as exc:
+            return _failed(map_sandbox_error_message(str(exc))), None
+        return _result_from_contract(contract, config)
+
+    # Local single-user mode (default): build, transpile-depth, and Aer simulation
+    # run in the scrubbed-env `python -I` subprocess; parent assembles metadata.
+    try:
+        simulation = run_simulation_in_sandbox(
+            code_str,
+            shots=config.shots,
+            seed_simulator=config.seed_simulator,
+            optimization_level=config.transpiler_settings.optimization_level,
+        )
+    except SandboxExecutionError as exc:
+        return _failed(map_sandbox_error_message(str(exc))), None
+
+    qc = simulation.qc
+    noise_model = simulation.noise_model
+    circuit_view = build_circuit_view(qc)
+    if qc.num_clbits == 0 or not simulation.measured:
+        return (
+            _failed("Add a measurement so the simulator can count results. This run did not invent counts."),
+            circuit_view,
+        )
+
+    noise_meta = _build_noise_metadata(noise_model)
+    qiskit_version = package_version("qiskit")
+    qiskit_aer_version = package_version("qiskit-aer")
+    contract = validate_execution_contract(
+        {
+            "schema_version": SANDBOX_CONTRACT_VERSION,
+            "ok": True,
+            "circuit_view": circuit_view.to_dict(),
+            "measured": simulation.measured,
+            "counts": dict(simulation.counts),
+            "circuit_depth": simulation.circuit_depth,
+            "transpiled_depth": simulation.transpiled_depth,
+            "elapsed_ms": simulation.elapsed_ms,
+            "noise_metadata": noise_meta.dump_dict(),
+            "runtime": {
+                "simulator": SIMULATOR_ID,
+                "qiskit_version": qiskit_version,
+                "qiskit_aer_version": qiskit_aer_version,
+            },
+            "error": None,
+        },
+        shots=config.shots,
+    )
+    return _result_from_contract(contract, config)
+
+
 class ExecutionService:
-    """Runs validated circuits on the local Qiskit Aer simulator (subprocess or container)."""
+    """Facade over the default local execution provider."""
 
     @staticmethod
     def execute_with_view(
         code_str: str,
         config: ExecutionConfig,
     ) -> tuple[ExecutionResult, SandboxCircuitView | None]:
-        sandbox_config = load_sandbox_config()
+        from app.services.registry import get_execution_provider
 
-        report: ValidationReport = validate_code(code_str)
-        if not report.is_valid:
-            details = "; ".join(report.errors) if report.errors else "The circuit did not pass the safety checks."
-            return _failed(f"This circuit did not pass checks. {details}"), None
-
-        if config.backend_id != SIMULATOR_ID:
-            return _failed("Hardware is not available in this version. Runs stay on the local simulator."), None
-
-        if sandbox_config.mode == "container":
-            try:
-                contract = run_simulation_in_container(
-                    code_str,
-                    shots=config.shots,
-                    seed_simulator=config.seed_simulator,
-                    optimization_level=config.transpiler_settings.optimization_level,
-                    timeout_seconds=sandbox_config.timeout_seconds,
-                )
-            except SandboxExecutionError as exc:
-                return _failed(map_sandbox_error_message(str(exc))), None
-            return _result_from_contract(contract, config)
-
-        # Local single-user mode (default): build, transpile-depth, and Aer simulation
-        # run in the scrubbed-env `python -I` subprocess; parent assembles metadata.
-        try:
-            simulation = run_simulation_in_sandbox(
-                code_str,
-                shots=config.shots,
-                seed_simulator=config.seed_simulator,
-                optimization_level=config.transpiler_settings.optimization_level,
-            )
-        except SandboxExecutionError as exc:
-            return _failed(map_sandbox_error_message(str(exc))), None
-
-        qc = simulation.qc
-        noise_model = simulation.noise_model
-        circuit_view = build_circuit_view(qc)
-        if qc.num_clbits == 0 or not simulation.measured:
-            return (
-                _failed("Add a measurement so the simulator can count results. This run did not invent counts."),
-                circuit_view,
-            )
-
-        noise_meta = _build_noise_metadata(noise_model)
-        qiskit_version = package_version("qiskit")
-        qiskit_aer_version = package_version("qiskit-aer")
-        contract = validate_execution_contract(
-            {
-                "schema_version": SANDBOX_CONTRACT_VERSION,
-                "ok": True,
-                "circuit_view": circuit_view.to_dict(),
-                "measured": simulation.measured,
-                "counts": dict(simulation.counts),
-                "circuit_depth": simulation.circuit_depth,
-                "transpiled_depth": simulation.transpiled_depth,
-                "elapsed_ms": simulation.elapsed_ms,
-                "noise_metadata": noise_meta.dump_dict(),
-                "runtime": {
-                    "simulator": SIMULATOR_ID,
-                    "qiskit_version": qiskit_version,
-                    "qiskit_aer_version": qiskit_aer_version,
-                },
-                "error": None,
-            },
-            shots=config.shots,
-        )
-        return _result_from_contract(contract, config)
+        return get_execution_provider().execute_with_view(code_str, config)
 
     @staticmethod
     def execute(code_str: str, config: ExecutionConfig) -> ExecutionResult:
