@@ -20,7 +20,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="QuantumUI API",
     version="0.1.0",
-    description="No-code, open-source quantum cloud gateway connecting natural language to real quantum computers.",
+    description="Private local quantum lab connecting plain-language templates to Qiskit Aer simulations.",
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,

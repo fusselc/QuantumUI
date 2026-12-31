@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import JSONResponse
 
 from app.models.schemas import (
@@ -27,6 +27,7 @@ from app.services.export import ExportService
 from app.services.generation import (
     SafetyPolicyException,
     UnrecognizedPromptError,
+    matched_experiment_id,
 )
 from app.services.registry import get_execution_provider, get_generation_adapter, list_execution_providers
 from app.services.sandbox_contract import SandboxCircuitView
@@ -151,9 +152,7 @@ def require_experiment(experiment_id: UUID) -> ExperimentRecord:
 
 
 @router.get("/templates", response_model=list[Template])
-def get_all_templates(response: Response) -> list[Template]:
-    response.headers["X-RateLimit-Limit"] = "100"
-    response.headers["X-RateLimit-Remaining"] = "99"
+def get_all_templates() -> list[Template]:
     return list_templates()
 
 
@@ -222,7 +221,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
     record = ExperimentRecord(
         experiment_id=uuid4(),
         prompt_text=prompt,
-        template_id=req.template_id,
+        template_id=req.template_id or matched_experiment_id(code),
         generated_code=code,
         validation_report=val_report,
         explanation_by_level=expl,
@@ -268,6 +267,7 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
     val_report = validate_code(code)
 
     record.prompt_text = prompt
+    record.template_id = matched_experiment_id(code)
     record.generated_code = code
     record.user_edited_code = None
     record.validation_report = val_report

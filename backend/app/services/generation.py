@@ -20,6 +20,7 @@ INTENT_RULES = [
             "readout noise",
             "noisy coin",
             "noisy superposition",
+            "noisy quantum coin",
         ),
     ),
     (
@@ -30,8 +31,38 @@ INTENT_RULES = [
     ("phase-shift", ("phase shift", "p gate", "phase gate")),
     ("quantum-interference", ("interference", "two hadamard", "two consecutive hadamard", "consecutive hadamard")),
     ("quantum-link", ("entangle", "bell", "quantum link")),
-    ("coin-flipper", ("coin flip", "coin-flip", "coin flipper", "superposition")),
+    (
+        "coin-flipper",
+        ("coin flip", "coin-flip", "coin flipper", "quantum coin", "flip a coin", "coin toss", "superposition"),
+    ),
 ]
+
+NUMBER_WORDS = {
+    "single": 1,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
+_NUMBER = r"\d+|" + "|".join(NUMBER_WORDS)
+QUBIT_COUNT = re.compile(rf"\b({_NUMBER})[\s-]+(?:(?:entangled|separate|physical|logical)\s+)?qubits?\b")
+GHZ_SIZE = re.compile(r"\bghz[\s-]?(\d+)\b")
+# "2-qubit gate error" describes the size of a gate, not of the circuit.
+GATE_SIZE = re.compile(
+    r"\b(?:1|one|single|2|two)[\s-]qubit(?:\s+and\s+(?:2|two)[\s-]qubit)?(?=\s+(?:depolarizing|gate))"
+)
+# Phrases that contain a negative word but ask for something the catalog can do.
+HARMLESS_NEGATIONS = re.compile(
+    r"\b(?:without|with no|no)\s+(?:any\s+)?noise\b|\bnoise[\s-]free\b|\bcontrolled[\s-]not\b|\bnot\s+gate\b"
+)
+NEGATION = re.compile(r"n't\b|\b(?:dont|not|no|never|without|avoid|instead|rather than|disentangl\w*|unentangl\w*)\b")
+NOISE_REQUEST = re.compile(r"\b(?:nois(?:e|y)|errors?)\b")
 
 GHZ_CODE = (
     "from qiskit import QuantumCircuit\n\n"
@@ -45,6 +76,16 @@ GHZ_CODE = (
 
 OFFLINE_ADAPTER_ID = "offline_generator"
 HOSTED_ADAPTER_ID = "hosted_llm"
+
+# GHZ is built into the matcher and has no catalog template of its own.
+GHZ_EXPERIMENT_ID = "ghz-3qubit"
+
+
+def matched_experiment_id(code: str) -> str | None:
+    """Return the known experiment that this generated code belongs to, if any."""
+    if code == GHZ_CODE:
+        return GHZ_EXPERIMENT_ID
+    return next((t.template_id for t in list_templates() if t.qiskit_code == code), None)
 
 
 class SafetyPolicyException(Exception):
@@ -81,9 +122,37 @@ class OfflineGenerator:
 
     def _matched_template_id(self, prompt_lower: str) -> str | None:
         for template_id, phrases in INTENT_RULES:
-            if any(phrase in prompt_lower for phrase in phrases):
+            # A phrase must start a word, so "p gate" does not match "swap gate".
+            if any(re.search(rf"(?<!\w){re.escape(phrase)}", prompt_lower) for phrase in phrases):
                 return template_id
         return None
+
+    def _requested_qubit_counts(self, prompt_lower: str) -> set[int]:
+        text = GATE_SIZE.sub(" ", prompt_lower)
+        found = QUBIT_COUNT.findall(text) + GHZ_SIZE.findall(text)
+        return {NUMBER_WORDS[value] if value in NUMBER_WORDS else int(value) for value in found}
+
+    def _refusal(self, reason: str) -> UnrecognizedPromptError:
+        names = ", ".join(template.name for template in list_templates())
+        return UnrecognizedPromptError(
+            f"{reason}, so no circuit was saved. Choose one of these templates: {names}. "
+            "You can also ask for a 3-qubit GHZ state."
+        )
+
+    def _check_circuit_fits_prompt(self, code: str, prompt_lower: str) -> None:
+        """Refuse when the matched circuit would silently ignore part of the request."""
+        size = re.search(r"QuantumCircuit\((\d+)", code)
+        circuit_qubits = int(size.group(1)) if size else 0
+        counts = self._requested_qubit_counts(prompt_lower)
+        if counts - {circuit_qubits}:
+            asked = ", ".join(str(count) for count in sorted(counts))
+            raise self._refusal(
+                f"The closest experiment uses {circuit_qubits} qubit(s), but your prompt mentions {asked}"
+            )
+        if NOISE_REQUEST.search(HARMLESS_NEGATIONS.sub(" ", prompt_lower)) and "noise_model" not in code:
+            raise self._refusal(
+                "Your prompt mentions noise, but this offline lab has no noisy version of that experiment"
+            )
 
     def _describe_with_view(self, code: str, fallback: str) -> tuple[str, SandboxCircuitView | None]:
         try:
@@ -102,9 +171,17 @@ class OfflineGenerator:
                     pattern.pattern,
                 )
 
-        prompt_lower = prompt.lower()
+        prompt_lower = prompt.lower().replace("\u2019", "'")
 
-        if any(phrase in prompt_lower for phrase in ("ghz", "3 qubit", "3-qubit", "three qubit", "three-qubit")):
+        if NEGATION.search(HARMLESS_NEGATIONS.sub(" ", prompt_lower)):
+            raise self._refusal("This offline lab cannot follow instructions such as 'not' or 'without'")
+
+        entangles_three = (
+            "entangle" in prompt_lower
+            and "bell" not in prompt_lower
+            and 3 in self._requested_qubit_counts(prompt_lower)
+        )
+        if re.search(r"\bghz", prompt_lower) or entangles_three:
             expl = ExplanationByLevel(
                 beginner="This entangles three qubits into a GHZ state. All three qubits will measure identically (all 000 or all 111).",
                 intermediate="Constructs the 3-qubit GHZ state (|000> + |111>)/sqrt(2). Demonstrates multi-partite entanglement beyond pairs.",
@@ -114,6 +191,7 @@ class OfflineGenerator:
                 GHZ_CODE,
                 "Hadamard on qubit 0. CNOT from qubit 0 to 1. CNOT from qubit 1 to 2. Measure all three qubits.",
             )
+            self._check_circuit_fits_prompt(GHZ_CODE, prompt_lower)
             return GenerationDraft(
                 code=GHZ_CODE,
                 circuit_description=description,
@@ -126,6 +204,7 @@ class OfflineGenerator:
         template_id = self._matched_template_id(prompt_lower)
         if template_id:
             template = TEMPLATES_CATALOG[template_id]
+            self._check_circuit_fits_prompt(template.qiskit_code, prompt_lower)
             description, view = self._describe_with_view(template.qiskit_code, template.circuit_description)
             return GenerationDraft(
                 code=template.qiskit_code,

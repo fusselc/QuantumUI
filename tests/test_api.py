@@ -27,6 +27,9 @@ class TestAPI(unittest.TestCase):
     def test_get_templates(self):
         resp = self.client.get("/v1/templates")
         self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("x-ratelimit-limit", resp.headers)
+        self.assertNotIn("x-ratelimit-remaining", resp.headers)
+        self.assertNotIn("x-ratelimit-reset", resp.headers)
         templates = resp.json()
         self.assertGreaterEqual(len(templates), 8)
         template_ids = {t["template_id"] for t in templates}
@@ -53,6 +56,30 @@ class TestAPI(unittest.TestCase):
         self.assertFalse(data["provenance"]["hardware_confirmed"])
         self.assertIn("Hadamard", data["circuit_description"])
         self.assertTrue(data["circuit_operations"])
+
+    def test_prompt_experiment_records_which_experiment_matched(self):
+        cases = {
+            "Create an entangled Bell state": "quantum-link",
+            "Generate a 3-qubit GHZ entangled state.": "ghz-3qubit",
+            "Entangle three qubits together": "ghz-3qubit",
+            "Simulate a noisy Bell state with depolarizing gate error": "noisy-bell-depolarizing",
+        }
+        for prompt, expected in cases.items():
+            with self.subTest(prompt=prompt):
+                resp = self.client.post("/v1/experiments", json={"prompt_text": prompt})
+                self.assertEqual(resp.status_code, 201)
+                self.assertEqual(resp.json()["template_id"], expected)
+                saved = self.client.get(f"/v1/experiments/{resp.json()['experiment_id']}")
+                self.assertEqual(saved.json()["template_id"], expected)
+
+    def test_regenerate_updates_matched_experiment(self):
+        created = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"}).json()
+        resp = self.client.post(
+            f"/v1/experiments/{created['experiment_id']}/generate",
+            json={"prompt_text": "Make a GHZ state"},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["template_id"], "ghz-3qubit")
 
     def test_create_experiment_safety_blocked(self):
         resp = self.client.post("/v1/experiments", json={"prompt_text": "Please run Shor's algorithm crack on RSA"})
