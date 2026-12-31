@@ -28,6 +28,7 @@ from app.services.generation import (
     SafetyPolicyException,
     UnrecognizedPromptError,
     get_model_adapter,
+    matched_experiment_id,
 )
 from app.services.sandbox_contract import SandboxCircuitView
 from app.services.schema_migrate import ExperimentRecordLoadError, UnsupportedExperimentSchemaError
@@ -215,7 +216,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
     record = ExperimentRecord(
         experiment_id=uuid4(),
         prompt_text=prompt,
-        template_id=req.template_id,
+        template_id=req.template_id or matched_experiment_id(code),
         generated_code=code,
         validation_report=val_report,
         explanation_by_level=expl,
@@ -258,6 +259,7 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
     val_report = validate_code(code)
 
     record.prompt_text = prompt
+    record.template_id = matched_experiment_id(code)
     record.generated_code = code
     record.user_edited_code = None
     record.validation_report = val_report

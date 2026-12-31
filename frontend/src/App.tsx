@@ -26,6 +26,14 @@ function getErrorMessage(err: unknown): string {
   return 'An unexpected error occurred.';
 }
 
+// GHZ is built into the prompt matcher and is not in the template catalog.
+const GHZ_EXPERIMENT = { id: 'ghz-3qubit', name: 'GHZ State (3 qubits)' };
+
+function experimentName(id: string | undefined, templates: Template[]): string | undefined {
+  if (id === GHZ_EXPERIMENT.id) return GHZ_EXPERIMENT.name;
+  return templates.find((tpl) => tpl.template_id === id)?.name;
+}
+
 function shortPromptLabel(prompt: string): string {
   const trimmed = prompt.trim();
   return trimmed.length > 36 ? `${trimmed.slice(0, 33)}...` : trimmed;
@@ -99,6 +107,7 @@ export const App: React.FC = () => {
   const [promptText, setPromptText] = useState('');
   const [experiment, setExperiment] = useState<ExperimentRecord | null>(null);
   const [recentExperiments, setRecentExperiments] = useState<ExperimentRecord[]>([]);
+  const [openedFromPrompt, setOpenedFromPrompt] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -112,6 +121,7 @@ export const App: React.FC = () => {
   const handleSelectTemplate = useCallback(async (tpl: Template) => {
     setSelectedTemplate(tpl);
     setPromptText(tpl.prompt_text);
+    setOpenedFromPrompt(false);
     setErrorMessage(null);
     setLoading(true);
     try {
@@ -147,6 +157,8 @@ export const App: React.FC = () => {
 
   const handleGeneratePrompt = async () => {
     if (!promptText.trim()) return;
+    // Clear first so a repeated match is announced again.
+    setOpenedFromPrompt(false);
     setErrorMessage(null);
     setLoading(true);
     try {
@@ -154,6 +166,7 @@ export const App: React.FC = () => {
       setExperiment(exp);
       upsertExperimentHistory(exp);
       setSelectedTemplate(null);
+      setOpenedFromPrompt(true);
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
     } finally {
@@ -218,6 +231,11 @@ export const App: React.FC = () => {
     experiment.circuit_source_code &&
     editorCode !== experiment.circuit_source_code
   );
+
+  const matchedName =
+    experiment && openedFromPrompt && editorCode === experiment.generated_code
+      ? experimentName(experiment.template_id, templates)
+      : undefined;
 
   const comparisonRuns = useMemo(() => {
     const ordered = experiment
@@ -293,6 +311,7 @@ export const App: React.FC = () => {
             operations={experiment?.circuit_operations || []}
             circuitDescription={experiment?.circuit_description}
             stale={circuitIsStale}
+            matchedName={matchedName}
           />
 
           <CodePanel
