@@ -7,7 +7,13 @@ import pytest
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(backend_dir))
 
-from app.services.generation import OfflineGenerator, SafetyPolicyException, UnrecognizedPromptError
+from app.services.generation import (
+    GHZ_CODE,
+    OfflineGenerator,
+    SafetyPolicyException,
+    UnrecognizedPromptError,
+    matched_experiment_id,
+)
 from app.services.templates import TEMPLATES_CATALOG
 
 
@@ -131,6 +137,16 @@ def test_natural_coin_flip_phrasing(prompt):
 def test_supported_requests_still_work(prompt, template_id):
     code, _, _ = OfflineGenerator().generate_code(prompt)
     assert code == TEMPLATES_CATALOG[template_id].qiskit_code
+
+
+def test_matched_experiment_id_identifies_every_known_circuit():
+    for template_id, template in TEMPLATES_CATALOG.items():
+        assert matched_experiment_id(template.qiskit_code) == template_id
+    assert matched_experiment_id(GHZ_CODE) == "ghz-3qubit"
+
+
+def test_matched_experiment_id_is_none_for_other_code():
+    assert matched_experiment_id("qc = QuantumCircuit(1)") is None
 
 
 if __name__ == "__main__":

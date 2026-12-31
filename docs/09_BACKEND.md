@@ -41,7 +41,7 @@ Core fields persisted for every experiment (`ExperimentRecord` schema `1.1.0`; c
 
 - `schema_version` (`1.1.0`; canonical top-level record version)
 - `experiment_id`, `owner_id`, `created_at`, `updated_at`
-- `prompt_text`, `template_id` (nullable)
+- `prompt_text`, `template_id` (nullable; the known experiment the generated circuit came from, whether a template card was opened or a prompt matched it. `ghz-3qubit` identifies the built-in GHZ circuit, which is not in the template catalog. Prompt-made records saved before this field was filled in stay null)
 - `generated_code`, `user_edited_code` (nullable), `code_version_history` (`version`, `code`, `author`, `timestamp`)
 - `circuit_description`, `validation_report`
 - `execution_config` (primitive_type, backend_id, shots, mode, transpiler_settings)

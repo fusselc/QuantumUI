@@ -73,6 +73,16 @@ GHZ_CODE = (
     "qc.measure([0, 1, 2], [0, 1, 2])\n"
 )
 
+# GHZ is built into the matcher and has no catalog template of its own.
+GHZ_EXPERIMENT_ID = "ghz-3qubit"
+
+
+def matched_experiment_id(code: str) -> str | None:
+    """Return the known experiment that this generated code belongs to, if any."""
+    if code == GHZ_CODE:
+        return GHZ_EXPERIMENT_ID
+    return next((t.template_id for t in list_templates() if t.qiskit_code == code), None)
+
 
 class SafetyPolicyException(Exception):
     def __init__(self, message: str, pattern: str):

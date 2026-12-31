@@ -6,6 +6,7 @@ interface CircuitVisualizerProps {
   operations: CircuitOperation[];
   circuitDescription?: string;
   stale: boolean;
+  matchedName?: string;
 }
 
 function gateClass(name: string): string {
@@ -18,13 +19,19 @@ function gateClass(name: string): string {
 export const CircuitVisualizer: React.FC<CircuitVisualizerProps> = ({
   operations,
   circuitDescription,
-  stale
+  stale,
+  matchedName
 }) => {
   return (
     <div className="glass-panel p-4 flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <Eye className="w-4 h-4 text-cyan-400" />
         <h3 className="text-sm font-semibold text-slate-200">Circuit</h3>
+      </div>
+
+      {/* Always rendered: screen readers announce text added to an existing status region. */}
+      <div role="status">
+        {matchedName && <p className="text-xs text-cyan-300">Matched: {matchedName}</p>}
       </div>
 
       {stale && (
