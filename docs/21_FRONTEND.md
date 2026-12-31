@@ -8,7 +8,7 @@ This document specifies the frontend implementation: stack, structure, state man
 
 - **Framework:** React 18+ with TypeScript in strict mode (no `any`, per `15_CODING_STANDARDS.md`).
 - **Build tool:** Vite, for fast local dev and production builds.
-- **Styling:** Plain CSS with design tokens (semantic color/spacing variables) as defined in `08_GUI_SPEC.md`. No CSS-in-JS runtime dependency is required for the core app.
+- **Styling:** Plain CSS with design tokens (semantic color/spacing variables) as defined in `08_GUI_SPEC.md`. No CSS-in-JS runtime dependency is required for the core app. Utility-class frameworks such as Tailwind are not installed: every class used in a component must be defined in `src/styles/`, and `src/__tests__/styles.test.ts` enforces this. Use tokens for colours and spacing instead of raw values.
 - **State management:** Local component state and React context for cross-cutting concerns (current experiment, active sharing state). No global state library is required at MVP scale; if one becomes necessary, document the choice in `16_DECISIONS.md` before adopting it.
 - **Testing:** Vitest for unit/component tests, plus accessibility assertions (axe-core or equivalent) for every new interactive component, per `14_TESTING.md`.
 
@@ -20,11 +20,11 @@ frontend/
     api/            Typed client functions for each backend endpoint (`client.ts`)
     components/      Reusable UI building blocks (`TemplateCard`, `PromptBox`, `CircuitVisualizer`,
                       `CodePanel`, `CodeDiffPanel`, `ExecutionControlBar`, `StatusBadge`,
-                      `ResultPanel`, `ResultComparisonPanel`, `SharingPanel`) and `__tests__/`
+                      `ResultPanel`, `ResultComparisonPanel`, `SharingPanel`, `ScrollRegion`) and `__tests__/`
     types/           Shared TypeScript types mirroring backend schemas (`app/models/schemas.py`), including `ExperimentRecord.schema_version`
     utils/           Pure TypeScript utilities (`lineDiff.ts`) and `__tests__/`
     test/            Test setup and axe-core accessibility helper (`setup.ts`, `axe.ts`)
-    styles/          Design tokens and global styles (`tokens.css`, `index.css`)
+    styles/          Design tokens and global styles (`tokens.css`, `index.css`, `components.css`)
     App.tsx          Top-level experiment container and layout
     main.tsx         React entry point mounting `App.tsx`
   index.html

@@ -1,44 +1,32 @@
 import React from 'react';
 import { ExecutionStatus } from '../types';
-import { Circle, Play, AlertTriangle, CheckCircle, Clock, XCircle } from 'lucide-react';
+import { Circle, Play, AlertTriangle, CheckCircle, Clock, XCircle, LucideIcon } from 'lucide-react';
 
 interface StatusBadgeProps {
   status: ExecutionStatus;
 }
 
-export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
-  const getStatusConfig = () => {
-    switch (status) {
-      case 'Draft':
-        return { color: 'bg-slate-800 text-slate-300 border-slate-700', icon: <Circle className="w-3.5 h-3.5" /> };
-      case 'Validating':
-        return { color: 'bg-sky-950 text-sky-400 border-sky-800 animate-pulse', icon: <Clock className="w-3.5 h-3.5 animate-spin" /> };
-      case 'Ready':
-        return { color: 'bg-emerald-950 text-emerald-400 border-emerald-800', icon: <CheckCircle className="w-3.5 h-3.5" /> };
-      case 'Running (Simulator)':
-        return { color: 'bg-indigo-950 text-indigo-400 border-indigo-800 animate-pulse', icon: <Play className="w-3.5 h-3.5" /> };
-      case 'Running (Hardware)':
-        return { color: 'bg-rose-950 text-rose-400 border-rose-800 animate-pulse', icon: <Play className="w-3.5 h-3.5" /> };
-      case 'Complete':
-        return { color: 'bg-teal-950 text-teal-300 border-teal-800', icon: <CheckCircle className="w-3.5 h-3.5" /> };
-      case 'Failed':
-        return { color: 'bg-red-950 text-red-400 border-red-800', icon: <AlertTriangle className="w-3.5 h-3.5" /> };
-      case 'Cancelled':
-        return { color: 'bg-slate-900 text-slate-400 border-slate-800', icon: <XCircle className="w-3.5 h-3.5" /> };
-      default:
-        return { color: 'bg-slate-800 text-slate-300 border-slate-700', icon: <Circle className="w-3.5 h-3.5" /> };
-    }
-  };
+const STATUS_STYLES: Record<ExecutionStatus, { className: string; Icon: LucideIcon }> = {
+  Draft: { className: 'status-draft', Icon: Circle },
+  Validating: { className: 'status-validating', Icon: Clock },
+  Ready: { className: 'status-ready', Icon: CheckCircle },
+  'Running (Simulator)': { className: 'status-running-sim', Icon: Play },
+  'Running (Hardware)': { className: 'status-running-hw', Icon: Play },
+  Complete: { className: 'status-complete', Icon: CheckCircle },
+  Failed: { className: 'status-failed', Icon: AlertTriangle },
+  Cancelled: { className: 'status-cancelled', Icon: XCircle },
+};
 
-  const config = getStatusConfig();
+export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
+  const { className, Icon } = STATUS_STYLES[status] ?? STATUS_STYLES.Draft;
 
   return (
     <div
       role="status"
       aria-label={`Status: ${status}`}
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${config.color} transition-all`}
+      className={`badge ${className}`}
     >
-      {config.icon}
+      <Icon className="icon icon-small" aria-hidden="true" />
       <span>{status}</span>
     </div>
   );

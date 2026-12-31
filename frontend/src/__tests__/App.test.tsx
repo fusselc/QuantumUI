@@ -72,14 +72,14 @@ async function generateFromPrompt(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /generate circuit/i }));
 }
 
-describe('Matched experiment label', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-    vi.spyOn(api, 'getTemplates').mockResolvedValue([bellTemplate]);
-    vi.spyOn(api, 'listExperiments').mockResolvedValue([]);
-    vi.spyOn(api, 'createExperiment').mockResolvedValue(makeRecord('quantum-link'));
-  });
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.spyOn(api, 'getTemplates').mockResolvedValue([bellTemplate]);
+  vi.spyOn(api, 'listExperiments').mockResolvedValue([]);
+  vi.spyOn(api, 'createExperiment').mockResolvedValue(makeRecord('quantum-link'));
+});
 
+describe('Matched experiment label', () => {
   it.each([
     ['quantum-link', 'Matched: The Quantum Link (Bell State)'],
     ['ghz-3qubit', 'Matched: GHZ State (3 qubits)'],
@@ -143,5 +143,47 @@ describe('Matched experiment label', () => {
 
     await waitFor(() => expect(api.createExperiment).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/^Matched:/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Refused prompt', () => {
+  it('announces the reason to screen readers', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    vi.mocked(api.createExperiment).mockRejectedValue(new Error('could not match your prompt'));
+
+    await generateFromPrompt(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not match your prompt');
+  });
+});
+
+describe('Template list on small screens', () => {
+  it('starts closed and opens from a labelled button', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderLoadedApp();
+    const toggle = screen.getByRole('button', { name: 'Show templates' });
+    const list = container.querySelector(`#${toggle.getAttribute('aria-controls')}`);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(list).toHaveClass('template-list-closed');
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAccessibleName('Hide templates');
+    expect(list).not.toHaveClass('template-list-closed');
+  });
+
+  it('closes after a template is chosen and keeps keyboard focus on the button', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    const toggle = screen.getByRole('button', { name: 'Show templates' });
+    await user.click(toggle);
+
+    await user.click(screen.getByRole('button', { name: /The Quantum Link/ }));
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
   });
 });

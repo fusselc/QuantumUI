@@ -59,7 +59,7 @@ Four independent toggle controls (Repository, Dataset, Social, Research package 
 
 ## Responsive Behavior
 
-- Below 768px, the left context panel collapses into a slide-over drawer; the experiment canvas remains single-column and preserves the Ask/Run/Result vertical order.
+- Below 768px, the left context panel collapses into a slide-over drawer (currently a "Show templates" button that opens the list in place); the experiment canvas remains single-column and preserves the Ask/Run/Result vertical order.
 - Circuit visualizations must remain legible at narrow widths through horizontal scroll with visible scroll affordance, not by shrinking text below 12px.
 
 ## States and Motion

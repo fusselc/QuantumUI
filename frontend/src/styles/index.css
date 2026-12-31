@@ -1,4 +1,5 @@
 @import './tokens.css';
+@import './components.css';
 
 * {
   box-sizing: border-box;
@@ -8,8 +9,9 @@
 
 body {
   background-color: var(--bg-base);
-  color: #f1f5f9;
+  color: var(--text-primary);
   font-family: var(--font-sans);
+  font-size: var(--text-size-body);
   line-height: 1.5;
   min-height: 100vh;
 }
@@ -23,15 +25,13 @@ button {
   min-width: 32px;
 }
 
-textarea, input {
+textarea, input, select {
   font-family: inherit;
 }
 
-.glass-panel {
-  background: var(--bg-glass);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+/* Some fonts draw "->" as an arrow, which would misprint quantum states such as |->. */
+body, button, textarea, input, select {
+  font-variant-ligatures: none;
 }
 
 .code-font {
