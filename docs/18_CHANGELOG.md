@@ -16,10 +16,15 @@ All notable changes to QuantumUI are documented in this file. The format is base
 - Versioned private experiment records (`ExperimentRecord` schema `1.1.0`) with a committed JSON Schema artifact (`backend/app/models/experiment_record.v1.1.0.schema.json`), load-time migrations from unversioned v0.1.0 / nested `1.0.0` files, derived private-by-default sharing state, per-run provenance snapshots, and schema-drift plus provenance completeness tests (`DEC-009`).
 - Option C disposable Linux container isolation (PR 2, `DEC-010`): minimal non-root (`10001:10001`) worker image (`backend/sandbox/Dockerfile`, `backend/sandbox/requirements.txt`, `backend/sandbox/entrypoint.py`), shared circuit-metadata helpers (`backend/app/services/circuit_metadata.py`), stdlib host-managed Unix-domain-socket broker (`backend/sandbox/broker.py`), fail-closed container client (`backend/app/services/container_runner.py`), cross-platform Docker-free unit suite (`tests/test_container_runner.py`), real-container integration suite (`tests/integration/test_docker_sandbox.py`, marker `container_integration`), and enforced `sandbox-integration` CI job on `ubuntu-latest`.
 - Provider-neutral `GenerationAdapter` and `ExecutionProvider` protocols, a fail-closed adapter/provider registry, a local Aer provider wrapping the sandboxed simulator path, deterministic fake adapters, and protocol conformance tests (`DEC-011`).
+- Small screens (below 768px) now show the template list behind a "Show templates" button, so the circuit is no longer far down the page.
+- `frontend/src/__tests__/styles.test.ts` fails when a component uses a CSS class that no stylesheet defines.
 - The Circuit panel now shows which experiment a prompt matched, for example "Matched: The Quantum Link (Bell State)" or "Matched: GHZ State (3 qubits)", and announces it to screen readers. The label is hidden once the code is edited.
 
 ### Fixed
 - The offline prompt matcher now refuses, instead of returning a different circuit, when a prompt contains a negation, asks for a qubit count the matched experiment does not have, or asks for noise on an experiment without it. Phrases now match only at the start of a word ("swap gate" no longer matches "p gate").
+- The web page is styled again. Components used about 250 utility class names that no stylesheet defined; they now use plain CSS classes built on the design tokens (`frontend/src/styles/components.css`), with a two-column layout from 768px and 16px body text.
+- Refused prompts and other errors in the page banner are now announced to screen readers, and scrolling diagrams and tables can be scrolled by keyboard.
+- The "Cancelled" status colour now meets the WCAG AA contrast minimum.
 - "flip a quantum coin", "flip a coin" and "coin toss" now match the Quantum Coin Flipper.
 
 ### Security

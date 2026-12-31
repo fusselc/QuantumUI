@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { GitCompareArrows, Waves, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ScrollRegion } from './ScrollRegion';
 
 export interface ComparisonRunOption {
   id: string;
@@ -22,52 +23,52 @@ interface ResultComparisonPanelProps {
   runs: ComparisonRunOption[];
 }
 
-function formatDelta(deltaPct: number): { text: string; toneClass: string } {
+function formatDelta(deltaPct: number): { text: string; toneClassName: string } {
   const rounded = Math.round(deltaPct * 10) / 10;
   if (rounded > 0) {
-    return { text: `+${rounded.toFixed(1)}% ↑`, toneClass: 'text-emerald-300' };
+    return { text: `+${rounded.toFixed(1)}% ↑`, toneClassName: 'text-success' };
   }
   if (rounded < 0) {
-    return { text: `${rounded.toFixed(1)}% ↓`, toneClass: 'text-amber-300' };
+    return { text: `${rounded.toFixed(1)}% ↓`, toneClassName: 'text-warning' };
   }
-  return { text: '0.0% =', toneClass: 'text-slate-400' };
+  return { text: '0.0% =', toneClassName: 'text-muted' };
 }
 
 function renderRunHeaderCard(title: string, run: ComparisonRunOption) {
   const totalShots = Object.values(run.rawResult).reduce((sum, count) => sum + count, 0) || run.shots;
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-semibold text-slate-200">{title}</span>
+    <div className="well well-stack">
+      <div className="row row-spread">
+        <span className="text-strong">{title}</span>
         <span
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+          className={`badge ${
             run.isNoisy
-              ? 'bg-amber-950/60 text-amber-200 border-amber-700/70'
-              : 'bg-emerald-950/50 text-emerald-300 border-emerald-800/70'
+              ? 'badge-warning'
+              : 'badge-success'
           }`}
         >
           {run.isNoisy ? (
-            <Waves className="w-3 h-3" aria-hidden="true" />
+            <Waves className="icon icon-small" aria-hidden="true" />
           ) : (
-            <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+            <CheckCircle2 className="icon icon-small" aria-hidden="true" />
           )}
           {run.isNoisy ? 'Noisy Simulator' : 'Ideal Simulator'}
         </span>
       </div>
-      <p className="text-slate-300 font-medium">
+      <p>
         Run #{run.runNumber} • Code v{run.codeVersion} ({run.author === 'user' ? 'Edited by You' : 'AI Draft'})
       </p>
-      <p className="text-[11px] text-slate-400 line-clamp-1" title={run.experimentPrompt}>
+      <p className="text-small text-muted" title={run.experimentPrompt}>
         {run.experimentPrompt}
       </p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300 pt-1 border-t border-slate-800/80">
+      <div className="row text-small">
         <span>Shots: {totalShots}</span>
         <span>
           Transpiled depth: {run.transpiledDepth !== undefined ? run.transpiledDepth : 'N/A'}
         </span>
         {typeof run.seedSimulator === 'number' && <span>Seed: {run.seedSimulator}</span>}
       </div>
-      <p className="text-[11px] text-slate-400">{run.noiseSummary}</p>
+      <p className="text-small text-muted">{run.noiseSummary}</p>
     </div>
   );
 }
@@ -78,12 +79,12 @@ export const ResultComparisonPanel: React.FC<ResultComparisonPanelProps> = ({ ru
 
   if (runs.length < 2) {
     return (
-      <section className="glass-panel p-4 flex flex-col gap-2" aria-label="Side-by-side result comparison">
-        <div className="flex items-center gap-2">
-          <GitCompareArrows className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-slate-200">Side-by-Side Result Comparison</h3>
+      <section className="panel" aria-label="Side-by-side result comparison">
+        <div className="row row-title">
+          <GitCompareArrows className="icon icon-accent" aria-hidden="true" />
+          <h3 className="panel-title">Side-by-Side Result Comparison</h3>
         </div>
-        <p className="text-xs text-slate-400 leading-relaxed">
+        <p className="text-small text-muted">
           Complete at least two local simulator runs (for example, re-run after editing noise settings or shots, or run a second template) to compare bitstring histograms and deltas side by side.
         </p>
       </section>
@@ -110,26 +111,26 @@ export const ResultComparisonPanel: React.FC<ResultComparisonPanelProps> = ({ ru
     (widthsA.size !== widthsB.size || Array.from(widthsA).some((w) => !widthsB.has(w)));
 
   return (
-    <section className="glass-panel p-4 flex flex-col gap-4" aria-label="Side-by-side result comparison">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <div className="flex items-center gap-2">
-          <GitCompareArrows className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-slate-200">Side-by-Side Result Comparison</h3>
+    <section className="panel" aria-label="Side-by-side result comparison">
+      <div className="row row-spread row-ruled">
+        <div className="row row-title">
+          <GitCompareArrows className="icon icon-accent" aria-hidden="true" />
+          <h3 className="panel-title">Side-by-Side Result Comparison</h3>
         </div>
-        <span className="text-[11px] text-slate-400">{runs.length} local runs available</span>
+        <span className="text-small text-muted">{runs.length} local runs available</span>
       </div>
 
       {/* Run Selectors */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="compare-run-a" className="text-xs font-semibold text-slate-300">
+      <div className="pair-grid">
+        <div className="field">
+          <label htmlFor="compare-run-a" className="field-label">
             Run A (Baseline)
           </label>
           <select
             id="compare-run-a"
             value={runA.id}
             onChange={(e) => setSelectedAId(e.target.value)}
-            className="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-2 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+            className="input"
           >
             {runs.map((item) => (
               <option key={item.id} value={item.id}>
@@ -139,15 +140,15 @@ export const ResultComparisonPanel: React.FC<ResultComparisonPanelProps> = ({ ru
           </select>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label htmlFor="compare-run-b" className="text-xs font-semibold text-slate-300">
+        <div className="field">
+          <label htmlFor="compare-run-b" className="field-label">
             Run B (Comparison)
           </label>
           <select
             id="compare-run-b"
             value={runB.id}
             onChange={(e) => setSelectedBId(e.target.value)}
-            className="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-2 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+            className="input"
           >
             {runs.map((item) => (
               <option key={item.id} value={item.id}>
@@ -159,7 +160,7 @@ export const ResultComparisonPanel: React.FC<ResultComparisonPanelProps> = ({ ru
       </div>
 
       {/* Run A vs Run B Metadata Headers */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="pair-grid">
         {renderRunHeaderCard('Run A (Baseline)', runA)}
         {renderRunHeaderCard('Run B (Comparison)', runB)}
       </div>
@@ -167,25 +168,25 @@ export const ResultComparisonPanel: React.FC<ResultComparisonPanelProps> = ({ ru
       {differentRegisterWidths && (
         <div
           role="note"
-          className="rounded-lg border border-amber-700/70 bg-amber-950/30 px-3 py-2 text-xs text-amber-200 flex items-center gap-2"
+          className="notice notice-warning"
         >
-          <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-300" aria-hidden="true" />
+          <AlertCircle className="icon" aria-hidden="true" />
           <span>Run A and Run B measured different numbers of classical bits; unmatched bitstrings show 0 counts.</span>
         </div>
       )}
 
       {/* Aligned Bitstring Comparison Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs text-left text-slate-200 border border-slate-800 rounded-lg overflow-hidden">
-          <caption className="text-left px-3 py-2 text-cyan-300 font-medium bg-slate-950">
+      <ScrollRegion label="Run comparison table" className="table-scroll">
+        <table className="data-table">
+          <caption>
             Side-by-side bitstring outcome comparison between Run A and Run B
           </caption>
-          <thead className="bg-slate-900 text-slate-300">
+          <thead>
             <tr>
-              <th scope="col" className="px-3 py-2 font-semibold">Bitstring</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Run A Counts (%)</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Run B Counts (%)</th>
-              <th scope="col" className="px-3 py-2 font-semibold">Delta (B − A)</th>
+              <th scope="col">Bitstring</th>
+              <th scope="col">Run A Counts (%)</th>
+              <th scope="col">Run B Counts (%)</th>
+              <th scope="col">Delta (B − A)</th>
             </tr>
           </thead>
           <tbody>
@@ -197,17 +198,17 @@ export const ResultComparisonPanel: React.FC<ResultComparisonPanelProps> = ({ ru
               const delta = formatDelta(pctB - pctA);
 
               return (
-                <tr key={state} className="border-t border-slate-800 bg-slate-950/60">
-                  <th scope="row" className="px-3 py-2 font-mono font-bold text-cyan-300">
+                <tr key={state}>
+                  <th scope="row" className="code-font text-accent">
                     |{state}⟩
                   </th>
-                  <td className="px-3 py-2 font-mono text-slate-300">
+                  <td className="code-font">
                     {countA} ({pctA.toFixed(1)}%)
                   </td>
-                  <td className="px-3 py-2 font-mono text-slate-300">
+                  <td className="code-font">
                     {countB} ({pctB.toFixed(1)}%)
                   </td>
-                  <td className={`px-3 py-2 font-mono font-semibold ${delta.toneClass}`}>
+                  <td className={`code-font text-strong ${delta.toneClassName}`}>
                     {delta.text}
                   </td>
                 </tr>
@@ -215,7 +216,7 @@ export const ResultComparisonPanel: React.FC<ResultComparisonPanelProps> = ({ ru
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </section>
   );
 };

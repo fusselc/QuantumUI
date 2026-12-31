@@ -10,6 +10,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Vitest blanks out CSS by default; styles.test.ts reads the real stylesheets.
+    css: true,
     setupFiles: ['./src/test/setup.ts'],
   },
 });

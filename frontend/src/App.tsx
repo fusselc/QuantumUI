@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { api } from './api/client';
 import {
   Template,
@@ -108,6 +108,8 @@ export const App: React.FC = () => {
   const [experiment, setExperiment] = useState<ExperimentRecord | null>(null);
   const [recentExperiments, setRecentExperiments] = useState<ExperimentRecord[]>([]);
   const [openedFromPrompt, setOpenedFromPrompt] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const templatesToggleRef = useRef<HTMLButtonElement>(null);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -172,6 +174,14 @@ export const App: React.FC = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleChooseTemplate = (tpl: Template) => {
+    // On small screens the list closes, so move focus to its button before the card disappears.
+    // On wide screens the button is not shown, so focus stays on the card.
+    setTemplatesOpen(false);
+    templatesToggleRef.current?.focus();
+    void handleSelectTemplate(tpl);
   };
 
   const handleCodeChange = (newCode: string) => {
@@ -245,39 +255,39 @@ export const App: React.FC = () => {
   }, [recentExperiments, experiment]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100 font-sans">
+    <div className="app">
       {/* Top Navigation */}
-      <header className="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur sticky top-0 z-40 px-6 py-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-gradient-to-tr from-cyan-500 to-sky-600 rounded-lg shadow-lg shadow-cyan-500/20">
-            <Atom className="w-5 h-5 text-black font-bold" />
+      <header className="app-header">
+        <div className="row row-title">
+          <div className="brand-mark">
+            <Atom className="icon" />
           </div>
           <div>
-            <h1 className="text-base font-bold text-slate-100 tracking-tight flex items-center gap-2">
-              QuantumUI <span className="text-xs text-cyan-400 font-mono font-normal border border-cyan-800/60 bg-cyan-950/60 px-1.5 py-0.5 rounded">v0.1.0</span>
+            <h1 className="brand-name">
+              QuantumUI <span className="badge badge-info code-font">v0.1.0</span>
             </h1>
-            <p className="text-[11px] text-slate-400">Local quantum simulator lab</p>
+            <p className="text-small text-muted">Local quantum simulator lab</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="row">
           {experiment && <StatusBadge status={experiment.execution_result.status} />}
         </div>
       </header>
 
       {/* Error Alert */}
       {errorMessage && (
-        <div className="mx-6 mt-4 p-3 rounded-lg bg-rose-950/80 border border-rose-800 text-xs text-rose-200 flex items-center gap-2 shadow-lg animate-fade-in">
-          <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400" />
-          <span className="flex-1">{errorMessage}</span>
-          <button type="button" onClick={() => setErrorMessage(null)} aria-label="Dismiss error" className="text-rose-400 hover:text-rose-100 text-xs font-bold">✕</button>
+        <div role="alert" className="notice notice-danger app-error">
+          <AlertCircle className="icon" />
+          <span className="notice-text">{errorMessage}</span>
+          <button type="button" onClick={() => setErrorMessage(null)} aria-label="Dismiss error" className="button button-quiet">✕</button>
         </div>
       )}
 
       {/* Main Workspace (12-Column Responsive Grid) */}
-      <main className="flex-1 p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-7xl mx-auto w-full">
+      <main className="workspace">
         {/* Left Column: Templates Catalog & Guided Prompt (5 Cols) */}
-        <section className="lg:col-span-5 flex flex-col gap-4">
+        <section className="workspace-column">
           <PromptBox
             promptText={promptText}
             onPromptChange={setPromptText}
@@ -286,27 +296,38 @@ export const App: React.FC = () => {
             isLoading={loading}
           />
 
-          <div className="flex items-center justify-between pt-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="row row-spread">
+            <h2 className="section-title">
               Foundational Templates
             </h2>
-            <span className="text-[11px] text-slate-500">Phase 1 Baseline</span>
+            <span className="text-small text-muted">Phase 1 Baseline</span>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5">
+          <button
+            ref={templatesToggleRef}
+            type="button"
+            className="button templates-toggle"
+            aria-expanded={templatesOpen}
+            aria-controls="template-list"
+            onClick={() => setTemplatesOpen((open) => !open)}
+          >
+            {templatesOpen ? 'Hide templates' : 'Show templates'}
+          </button>
+
+          <div id="template-list" className={`template-list ${templatesOpen ? '' : 'template-list-closed'}`}>
             {templates.map((tpl) => (
               <TemplateCard
                 key={tpl.template_id}
                 template={tpl}
                 isSelected={selectedTemplate?.template_id === tpl.template_id}
-                onSelect={handleSelectTemplate}
+                onSelect={handleChooseTemplate}
               />
             ))}
           </div>
         </section>
 
         {/* Right Column: Visual Circuit, Code, Execution & Results (7 Cols) */}
-        <section className="lg:col-span-7 flex flex-col gap-4">
+        <section className="workspace-column">
           <CircuitVisualizer
             operations={experiment?.circuit_operations || []}
             circuitDescription={experiment?.circuit_description}
@@ -354,10 +375,10 @@ export const App: React.FC = () => {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800/60 py-4 px-6 text-center text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <footer className="app-footer">
         <span>QuantumUI • Open Source Gateway under MIT & CC BY 4.0</span>
-        <span className="flex items-center gap-1">
-          <Shield className="w-3.5 h-3.5 text-cyan-400" />
+        <span className="row row-tight">
+          <Shield className="icon icon-small icon-accent" />
           Strict Educational Safety Policy Enforced
         </span>
       </footer>
