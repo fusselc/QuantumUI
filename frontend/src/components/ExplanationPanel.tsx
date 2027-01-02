@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { ExplanationByLevel, ExplanationLevel } from '../types';
+import { DefinedText } from './Definition';
 
 interface ExplanationPanelProps {
   title: string;
@@ -45,7 +46,11 @@ export const ExplanationPanel: React.FC<ExplanationPanelProps> = ({
       </div>
 
       <div className="well">
-        {explanation[level]}
+        {level === 'beginner' ? (
+          <DefinedText key={explanation.beginner} text={explanation.beginner} />
+        ) : (
+          explanation[level]
+        )}
       </div>
     </div>
   );

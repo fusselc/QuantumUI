@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Play, Cpu } from 'lucide-react';
 import { Activity, ExecutionConfig } from '../types';
+import { SHOTS } from '../utils/glossary';
 import { ActionButton } from './ActionButton';
+import { DefinitionButton } from './Definition';
 
 interface ExecutionControlBarProps {
   config: ExecutionConfig;
@@ -62,6 +64,7 @@ export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
           disabled={loading}
           className="input input-number"
         />
+        <DefinitionButton entry={SHOTS} label="What are shots?" />
         {!shotsValid && (
           <p id="shot-count-problem" className="text-small text-warning">
             Enter a whole number from 1 to 100,000.
