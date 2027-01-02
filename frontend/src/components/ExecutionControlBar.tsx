@@ -9,6 +9,7 @@ interface ExecutionControlBarProps {
   onShotsValidChange: (valid: boolean) => void;
   onExecute: () => void;
   activity: Activity;
+  shotsRef?: React.Ref<HTMLInputElement>;
 }
 
 const MAX_SHOTS = 100000;
@@ -22,7 +23,8 @@ export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
   onConfigChange,
   onShotsValidChange,
   onExecute,
-  activity
+  activity,
+  shotsRef
 }) => {
   const loading = activity !== 'idle';
   // Holds exactly what was typed, so the box can be cleared and retyped.
@@ -47,6 +49,7 @@ export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
       <div className="row">
         <label htmlFor="shot-count" className="field-label">Shots (Trials):</label>
         <input
+          ref={shotsRef}
           id="shot-count"
           type="number"
           value={shotsText}

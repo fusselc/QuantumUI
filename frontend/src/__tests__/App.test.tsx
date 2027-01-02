@@ -620,3 +620,94 @@ describe('Code section', () => {
     );
   });
 });
+
+describe('Try changing something', () => {
+  const panel = () => screen.queryByRole('region', { name: 'Try changing something' });
+  const withSuggestions = { ...bellTemplate, suggestion_chips: ['Entangle three qubits', 'Make a noisy Bell state'] };
+
+  async function runIt(user: ReturnType<typeof userEvent.setup>, record = makeCompleteRecord('quantum-link')) {
+    vi.spyOn(api, 'executeExperiment').mockResolvedValue(record);
+    await user.click(screen.getByRole('button', { name: /run on local simulator/i }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Results' })).toHaveFocus());
+  }
+
+  beforeEach(() => {
+    vi.mocked(api.getTemplates).mockResolvedValue([withSuggestions]);
+  });
+
+  it('offers changes only after a current, finished run', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    const editor = await openTemplate(user);
+    expect(panel()).not.toBeInTheDocument();
+
+    await runIt(user);
+    expect(panel()).toBeInTheDocument();
+    expectInOrder(screen.getByRole('heading', { name: 'What this means' }), panel() as HTMLElement, editor);
+
+    await user.type(editor, '!');
+    expect(panel()).not.toBeInTheDocument();
+  });
+
+  it('offers nothing after a failed run', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+
+    await runIt(user, makeRecord('quantum-link', {
+      execution_result: { backend_metadata: {}, status: 'Failed', error_message: 'It did not run.', timestamps: {} },
+    }));
+
+    expect(panel()).not.toBeInTheDocument();
+  });
+
+  it('opens a suggestion straight away', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    await runIt(user);
+    vi.mocked(api.createExperiment).mockResolvedValue(makeRecord('ghz-3qubit'));
+
+    await user.click(within(panel() as HTMLElement).getByRole('button', { name: 'Entangle three qubits' }));
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Circuit' })).toHaveFocus());
+    expect(api.createExperiment).toHaveBeenLastCalledWith({ prompt_text: 'Entangle three qubits' });
+    expect(screen.getByLabelText(/describe your quantum experiment/i)).toHaveValue('Entangle three qubits');
+    expect(screen.getByText('Matched: GHZ State (3 qubits)')).toBeInTheDocument();
+  });
+
+  it("offers the template's suggestions for an experiment made from a prompt", async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await generateFromPrompt(user);
+    await screen.findByText(/^Matched:/);
+
+    await runIt(user);
+
+    expect(within(panel() as HTMLElement).getByRole('button', { name: 'Make a noisy Bell state' })).toBeInTheDocument();
+  });
+
+  it('offers only the shot count when there are no suggestions', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createExperiment).mockResolvedValue(makeRecord('ghz-3qubit'));
+    await renderLoadedApp();
+    await generateFromPrompt(user);
+    await screen.findByText(/^Matched:/);
+
+    await runIt(user, makeCompleteRecord('ghz-3qubit'));
+
+    const buttons = within(panel() as HTMLElement).getAllByRole('button');
+    expect(buttons.map((button) => button.textContent)).toEqual(['Change the number of shots']);
+  });
+
+  it('goes to the Shots box', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    await runIt(user);
+
+    await user.click(screen.getByRole('button', { name: 'Change the number of shots' }));
+
+    expect(screen.getByLabelText(/^shots/i)).toHaveFocus();
+  });
+});

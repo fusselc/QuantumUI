@@ -11,6 +11,7 @@ import { StatusBadge } from './components/StatusBadge';
 import { PromptBox } from './components/PromptBox';
 import { TemplateCard } from './components/TemplateCard';
 import { CircuitVisualizer } from './components/CircuitVisualizer';
+import { TryNextPanel } from './components/TryNextPanel';
 import { CodeSection } from './components/CodeSection';
 import { CodePanel } from './components/CodePanel';
 import { CodeDiffPanel } from './components/CodeDiffPanel';
@@ -123,6 +124,7 @@ export const App: React.FC = () => {
   const loading = activity !== 'idle';
   const circuitHeadingRef = useRef<HTMLHeadingElement>(null);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const shotsRef = useRef<HTMLInputElement>(null);
   const focusWhenIdle = useRef<'circuit' | 'results' | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -179,14 +181,15 @@ export const App: React.FC = () => {
     focusWhenIdle.current = null;
   }, [activity]);
 
-  const handleGeneratePrompt = async () => {
-    if (!promptText.trim()) return;
+  const handleGeneratePrompt = async (prompt: string) => {
+    if (!prompt.trim()) return;
+    setPromptText(prompt);
     // Clear first so a repeated match is announced again.
     setOpenedFromPrompt(false);
     setErrorMessage(null);
     setActivity('generating');
     try {
-      const exp = await api.createExperiment({ prompt_text: promptText });
+      const exp = await api.createExperiment({ prompt_text: prompt });
       setExperiment(exp);
       upsertExperimentHistory(exp);
       setSelectedTemplate(null);
@@ -276,6 +279,10 @@ export const App: React.FC = () => {
   const runFailed = !staleResult && experiment?.execution_result.status === 'Failed';
   const expectation = experiment?.execution_result.raw_result || runFailed ? undefined : explanation;
 
+  const canTryNext = !staleResult && experiment?.execution_result.status === 'Complete';
+  const nextSuggestions =
+    templates.find((tpl) => tpl.template_id === experiment?.template_id)?.suggestion_chips ?? [];
+
   const emptyMessage =
     templates.length > 0
       ? 'Choose a template or describe an experiment to begin.'
@@ -332,7 +339,7 @@ export const App: React.FC = () => {
           <PromptBox
             promptText={promptText}
             onPromptChange={setPromptText}
-            onSubmit={handleGeneratePrompt}
+            onSubmit={() => void handleGeneratePrompt(promptText)}
             suggestionChips={selectedTemplate?.suggestion_chips || []}
             activity={activity}
           />
@@ -398,6 +405,7 @@ export const App: React.FC = () => {
               onConfigChange={(newCfg) => setExperiment({ ...experiment, execution_config: { ...newCfg, backend_id: 'aer_simulator' } })}
               onShotsValidChange={(valid) => setInvalidShotsIn(valid ? null : experiment.experiment_id)}
               onExecute={handleExecute}
+              shotsRef={shotsRef}
               activity={activity}
             />
           )}
@@ -410,6 +418,15 @@ export const App: React.FC = () => {
               headingRef={resultsHeadingRef}
               explanationLevel={explanationLevel}
               onExplanationLevelChange={setExplanationLevel}
+            />
+          )}
+
+          {canTryNext && (
+            <TryNextPanel
+              suggestions={nextSuggestions}
+              onSuggestion={(prompt) => void handleGeneratePrompt(prompt)}
+              onChangeShots={() => shotsRef.current?.focus()}
+              blocked={loading}
             />
           )}
 
