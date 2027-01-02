@@ -1,6 +1,6 @@
 # Truthful first experiment: design
 
-Status: proposed, awaiting maintainer approval
+Status: approved 2027-01-02; two prompt rules refined while planning (see Part 2)
 Branch: `claude/gracious-rubin-6rqurv`
 
 ## Why
@@ -67,10 +67,12 @@ Phase 1 exits on a beginner usability test. Running the app on 2027-01-02 showed
 | A gate (X, Y, Z, S, T, SWAP, CZ, Toffoli, RX/RY/RZ, CNOT, Hadamard, P) | The circuit lacks that gate | Editing the code |
 | A shot or repeat count | It is not the default 1024 | The Shots box |
 | Real hardware, a real device, IBM, QPU | Always | Runs stay on the local simulator |
-| A pi angle or a decimal value | The code lacks that value | Editing the code |
-| Increase, decrease, lower, raise, reduce, replace | Always | Editing the code |
+| An angle (pi or degrees), a decimal, or a noise percentage | The code lacks that value | Editing the code |
+| Increase, decrease, lower, raise, reduce, replace | The word starts an instruction | Editing the code |
 
 Refusals save nothing, as today.
+
+Refined while planning: degrees and percentages were added because they were ignored in the same way as pi angles and decimals. Change words count only as instructions, because refusing them everywhere also refused "Show how gate noise can reduce entanglement", which works today.
 
 **Known limit:** this is keyword matching. "Bell state with another Hadamard" still returns a plain Bell state, because the circuit does contain a Hadamard. The "Matched:" label and the circuit table remain the user's check.
 
