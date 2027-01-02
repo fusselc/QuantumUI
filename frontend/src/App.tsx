@@ -11,6 +11,7 @@ import { StatusBadge } from './components/StatusBadge';
 import { PromptBox } from './components/PromptBox';
 import { TemplateCard } from './components/TemplateCard';
 import { CircuitVisualizer } from './components/CircuitVisualizer';
+import { CodeSection } from './components/CodeSection';
 import { CodePanel } from './components/CodePanel';
 import { CodeDiffPanel } from './components/CodeDiffPanel';
 import { ExecutionControlBar } from './components/ExecutionControlBar';
@@ -116,6 +117,7 @@ export const App: React.FC = () => {
   const [openedFromPrompt, setOpenedFromPrompt] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const templatesToggleRef = useRef<HTMLButtonElement>(null);
+  const [invalidShotsIn, setInvalidShotsIn] = useState<string | null>(null);
   const [explanationLevel, setExplanationLevel] = useState<ExplanationLevel>('beginner');
   const [activity, setActivity] = useState<Activity>('idle');
   const loading = activity !== 'idle';
@@ -394,6 +396,7 @@ export const App: React.FC = () => {
               key={`run-${experiment.experiment_id}`}
               config={experiment.execution_config}
               onConfigChange={(newCfg) => setExperiment({ ...experiment, execution_config: { ...newCfg, backend_id: 'aer_simulator' } })}
+              onShotsValidChange={(valid) => setInvalidShotsIn(valid ? null : experiment.experiment_id)}
               onExecute={handleExecute}
               activity={activity}
             />
@@ -411,23 +414,20 @@ export const App: React.FC = () => {
           )}
 
           {experiment && (
-            <CodePanel
-              code={editorCode}
-              isUserEdited={editorCode !== experiment.generated_code}
-              onCodeChange={handleCodeChange}
-              onValidate={handleValidateCode}
-              validationReport={experiment.validation_report}
-              activity={activity}
-              hasUncheckedEdit={uncheckedEdit}
-            />
-          )}
-
-          {experiment && (
-            <CodeDiffPanel
-              key={experiment.experiment_id}
-              versions={experiment.code_version_history}
-              currentCode={editorCode}
-            />
+            <CodeSection key={experiment.experiment_id}>
+              <CodePanel
+                code={editorCode}
+                isUserEdited={editorCode !== experiment.generated_code}
+                onCodeChange={handleCodeChange}
+                onValidate={handleValidateCode}
+                onRun={handleExecute}
+                canRun={invalidShotsIn !== experiment.experiment_id}
+                validationReport={experiment.validation_report}
+                activity={activity}
+                hasUncheckedEdit={uncheckedEdit}
+              />
+              <CodeDiffPanel versions={experiment.code_version_history} currentCode={editorCode} />
+            </CodeSection>
           )}
 
           <ResultComparisonPanel runs={comparisonRuns} />

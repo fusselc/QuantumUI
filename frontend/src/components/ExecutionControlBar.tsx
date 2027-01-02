@@ -6,6 +6,7 @@ import { ActionButton } from './ActionButton';
 interface ExecutionControlBarProps {
   config: ExecutionConfig;
   onConfigChange: (newConfig: ExecutionConfig) => void;
+  onShotsValidChange: (valid: boolean) => void;
   onExecute: () => void;
   activity: Activity;
 }
@@ -19,6 +20,7 @@ function isValidShots(text: string): boolean {
 export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
   config,
   onConfigChange,
+  onShotsValidChange,
   onExecute,
   activity
 }) => {
@@ -29,6 +31,7 @@ export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
 
   const handleShotsChange = (text: string) => {
     setShotsText(text);
+    onShotsValidChange(isValidShots(text));
     if (isValidShots(text)) {
       onConfigChange({ ...config, shots: Number(text), backend_id: 'aer_simulator' });
     }

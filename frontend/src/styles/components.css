@@ -302,6 +302,21 @@ html {
   min-height: 2.75rem;
 }
 
+.section-toggle {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 2.75rem;
+  font-size: var(--text-size-body);
+  font-weight: 600;
+}
+
+.code-section,
+.code-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 /* Form fields */
 .field {
   display: flex;

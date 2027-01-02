@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Code, Copy, Check, ShieldCheck, RefreshCw } from 'lucide-react';
+import { Code, Copy, Check, Play, ShieldCheck, RefreshCw } from 'lucide-react';
 import { Activity, ValidationReport } from '../types';
 import { ActionButton } from './ActionButton';
 
@@ -8,6 +8,9 @@ interface CodePanelProps {
   isUserEdited: boolean;
   onCodeChange: (newCode: string) => void;
   onValidate: () => void;
+  onRun: () => void;
+  /** False while the shot count beside the main Run button cannot be used. */
+  canRun: boolean;
   validationReport?: ValidationReport;
   activity: Activity;
   hasUncheckedEdit?: boolean;
@@ -18,6 +21,8 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   isUserEdited,
   onCodeChange,
   onValidate,
+  onRun,
+  canRun,
   validationReport,
   activity,
   hasUncheckedEdit = false
@@ -76,6 +81,23 @@ export const CodePanel: React.FC<CodePanelProps> = ({
         spellCheck={false}
         className="input input-code code-font custom-scrollbar"
       />
+
+      <div className="row">
+        <ActionButton
+          onClick={onRun}
+          blocked={loading || !canRun}
+          aria-describedby={canRun ? undefined : 'run-code-blocked'}
+          className="button button-run"
+        >
+          <Play className={`icon ${activity === 'running' ? 'spin' : ''}`} />
+          Run this code
+        </ActionButton>
+        {!canRun && (
+          <p id="run-code-blocked" className="text-small text-warning">
+            Enter a valid shot count above to run.
+          </p>
+        )}
+      </div>
 
       {hasUncheckedEdit && (
         <p className="text-small text-warning">
