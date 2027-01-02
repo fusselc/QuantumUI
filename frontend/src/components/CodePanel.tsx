@@ -14,6 +14,8 @@ interface CodePanelProps {
   validationReport?: ValidationReport;
   activity: Activity;
   hasUncheckedEdit?: boolean;
+  /** True when this code failed on its last run, which a check alone cannot always predict. */
+  runFailed?: boolean;
 }
 
 export const CodePanel: React.FC<CodePanelProps> = ({
@@ -25,7 +27,8 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   canRun,
   validationReport,
   activity,
-  hasUncheckedEdit = false
+  hasUncheckedEdit = false,
+  runFailed = false
 }) => {
   const loading = activity !== 'idle';
   const [copied, setCopied] = useState(false);
@@ -107,17 +110,25 @@ export const CodePanel: React.FC<CodePanelProps> = ({
 
       {validationReport && !hasUncheckedEdit && (
         <div className={`notice ${
-          validationReport.is_valid
-            ? 'notice-success'
-            : 'notice-danger'
+          !validationReport.is_valid
+            ? 'notice-danger'
+            : runFailed
+              ? 'notice-warning'
+              : 'notice-success'
         }`}>
           <ShieldCheck className="icon" />
           <div>
-            <span className="text-strong">
-              {validationReport.is_valid ? 'Static AST Validation Passed' : 'Validation Issues Detected'}:
-            </span>
+            {!(validationReport.is_valid && runFailed) && (
+              <span className="text-strong">
+                {validationReport.is_valid ? 'Validation Passed' : 'Validation Issues Detected'}:
+              </span>
+            )}
             {validationReport.is_valid ? (
-              <span> Syntax verified, imports safe, zero offensive patterns.</span>
+              <span>
+                {runFailed
+                  ? 'The check found no problems, but this code failed when it ran.'
+                  : ' No problems found. Run it to see results.'}
+              </span>
             ) : (
               <ul className="error-list">
                 {validationReport.errors.map((err, i) => (

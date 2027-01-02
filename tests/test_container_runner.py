@@ -694,6 +694,8 @@ def test_unavailable_broker_and_runtime_fail_closed_with_no_silent_fallback(
                     )
                     assert resp_val.status_code == 503
                     assert resp_val.json()["title"] == "Execution Sandbox Unavailable"
+                    # An unchecked edit is never saved as checked.
+                    assert api_router.store.get(seed_record.experiment_id).validation_report is None
 
                     resp_exec = client.post(
                         f"/v1/experiments/{exp_id}/execute",

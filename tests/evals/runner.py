@@ -18,9 +18,9 @@ from app.services.explanation import ExplanationService
 from app.services.generation import (
     GHZ_CODE,
     OfflineGenerator,
-    SafetyPolicyException,
     UnrecognizedPromptError,
 )
+from app.services.policy import SafetyPolicyException
 from app.services.templates import TEMPLATES_CATALOG
 from app.services.validation import validate_code
 

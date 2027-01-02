@@ -17,7 +17,8 @@ from app.services.adapters import (
 from app.services.aer_provider import LocalAerExecutionProvider
 from app.services.execution import SIMULATOR_ID
 from app.services.fake_adapters import FAKE_COIN_CODE, FakeExecutionProvider, FakeGenerationAdapter
-from app.services.generation import OfflineGenerator, SafetyPolicyException, UnrecognizedPromptError
+from app.services.generation import OfflineGenerator, UnrecognizedPromptError
+from app.services.policy import SafetyPolicyException
 from app.services.registry import (
     DEFAULT_EXECUTION_PROVIDER,
     DEFAULT_GENERATION_ADAPTER,

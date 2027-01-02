@@ -162,6 +162,20 @@ Decision:
 - Alternatives considered: leaving the code open, which keeps the page long; and one step per screen, which is a larger rebuild and slows returning users.
 Consequences: Editing takes one more click. Keyboard users who browse templates are taken to the circuit each time they open one. Running the keyboard tests locally needs the backend dependencies and a Chromium download.
 
+### [DEC-014] One safety filter, and Validate builds the circuit
+
+Date: 2027-01-02
+Status: Accepted
+Context: Prompts and code had separate copies of a narrow phrase list. "Hack a bitcoin wallet using superposition" was accepted, and a code comment containing "rsa break" was blocked. Validate reported "passed" for circuits that could not be built, because the failed build was not part of the report.
+Decision:
+- `services/policy.py` holds the only list. A sentence is refused when it aims an action at a target. Questions, explanations, denials, and lessons about Alice, Bob, and Eve are allowed, unless they ask the lab to do it or name someone else's property.
+- Phrases refused by the first version are still refused as requests, including when run together or split over lines. Questions and lessons that contain them are now allowed.
+- Validate builds the circuit in the sandbox and reports a failed build or a missing measurement. After a failed run, the report is no longer marked valid.
+- "Validation Passed" promises only that no problems were found, not that the run will work. If the same code failed when it ran, the page says so.
+- Requests are limited to 2,000 characters for prompts and 20,000 for code. Saved experiments are not limited.
+- Detecting attacks from the shape of a circuit was rejected: it cannot be done reliably, and 20 simulated qubits cannot threaten real encryption.
+Consequences: The filter makes mistakes in both directions. In an independent check of its first version, 11 of 26 plainly worded attack requests got through, such as "Get the secret key from a public key", and ordinary lesson wording was refused. The lesson wording was fixed; most of the misses remain. A miss only returns a harmless template today, but the filter must be checked again before a real model is connected. It is not a security control. Code that passed Validate before can now be rejected if it could not have run. Faults that appear only during simulation, such as a `repeat()` block or a parameter without a value, still surface at Run.
+
 ## Maintaining This Log
 
 Add a new entry for any decision that changes a documented default, a public interface, a safety boundary, or a sharing/consent behavior. Superseding an old decision requires updating its status and linking the new entry, never silently deleting history.

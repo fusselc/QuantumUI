@@ -36,6 +36,7 @@ COPY backend/app/models/schemas.py /app/app/models/schemas.py
 COPY backend/app/services/__init__.py /app/app/services/__init__.py
 COPY backend/app/services/circuit_metadata.py /app/app/services/circuit_metadata.py
 COPY backend/app/services/noise_serialization.py /app/app/services/noise_serialization.py
+COPY backend/app/services/policy.py /app/app/services/policy.py
 COPY backend/app/services/sandbox_contract.py /app/app/services/sandbox_contract.py
 COPY backend/app/services/sandbox_policy.py /app/app/services/sandbox_policy.py
 COPY backend/app/services/sandbox_worker.py /app/app/services/sandbox_worker.py

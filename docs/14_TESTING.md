@@ -34,6 +34,8 @@ The first experiment and code editing are covered by `frontend/e2e/first-experim
 
 A dedicated adversarial suite that attempts prompt-injection style requests for cryptographic attacks, key-breaking, or offensive-security code, confirming the Generation and Validation Services reject or redirect them every time.
 
+`tests/test_policy.py` holds rewordings that must be refused, and learning questions and ordinary physics wording that must be allowed. Add both kinds when a rule changes. Passing it does not mean the filter cannot be reworded around.
+
 ### Accessibility Tests
 
 Automated checks for contrast, focus-indicator presence/size, target size, and keyboard operability, supplemented by periodic manual screen-reader testing against the WCAG 2.2 criteria referenced in `07_UX_SPEC.md` and `08_GUI_SPEC.md`.

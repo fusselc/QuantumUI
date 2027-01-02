@@ -11,10 +11,10 @@ sys.path.insert(0, str(backend_dir))
 from app.services.generation import (
     GHZ_CODE,
     OfflineGenerator,
-    SafetyPolicyException,
     UnrecognizedPromptError,
     matched_experiment_id,
 )
+from app.services.policy import SafetyPolicyException
 from app.services.templates import TEMPLATES_CATALOG, list_templates
 
 

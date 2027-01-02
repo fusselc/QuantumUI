@@ -460,6 +460,7 @@ export const App: React.FC = () => {
                 validationReport={experiment.validation_report}
                 activity={activity}
                 hasUncheckedEdit={uncheckedEdit}
+                runFailed={runFailed}
               />
               <CodeDiffPanel versions={experiment.code_version_history} currentCode={editorCode} />
             </CodeSection>

@@ -59,6 +59,8 @@ from app.services.sandbox_runner import (
 )
 from app.services.validation import validate_code
 
+NO_MEASUREMENT = "Add a measurement so the simulator can count results."
+
 
 class CircuitBuildError(Exception):
     """The validated text did not become a runnable Qiskit circuit."""
@@ -106,6 +108,24 @@ def describe_circuit_view_code(code_str: str) -> SandboxCircuitView:
     return build_circuit_view(build_circuit(code_str))
 
 
+def check_circuit(code_str: str) -> tuple[ValidationReport, SandboxCircuitView | None]:
+    """Check the code and build its circuit, so a circuit that Run would refuse is not reported as valid."""
+    report = validate_code(code_str)
+    if not report.is_valid:
+        return report, None
+    try:
+        view = describe_circuit_view_code(code_str)
+    except CircuitBuildError as exc:
+        return circuit_rejected(report, map_sandbox_error_message(str(exc))), None
+    if view.num_clbits == 0 or not view.measured:
+        return circuit_rejected(report, NO_MEASUREMENT), view
+    return report, view
+
+
+def circuit_rejected(report: ValidationReport, reason: str) -> ValidationReport:
+    return report.model_copy(update={"is_valid": False, "circuit_valid": False, "errors": [*report.errors, reason]})
+
+
 def describe_circuit_code(code_str: str) -> tuple[str, list[CircuitOperation]]:
     sandbox_config = load_sandbox_config()
     if sandbox_config.mode == "container":
@@ -133,7 +153,7 @@ def _result_from_contract(
 
     if circuit_view.num_clbits == 0 or not contract.measured:
         return (
-            _failed("Add a measurement so the simulator can count results. This run did not invent counts."),
+            _failed(f"{NO_MEASUREMENT} This run did not invent counts."),
             circuit_view,
         )
 
@@ -215,7 +235,7 @@ def run_simulator_with_view(
     circuit_view = build_circuit_view(qc)
     if qc.num_clbits == 0 or not simulation.measured:
         return (
-            _failed("Add a measurement so the simulator can count results. This run did not invent counts."),
+            _failed(f"{NO_MEASUREMENT} This run did not invent counts."),
             circuit_view,
         )
 
