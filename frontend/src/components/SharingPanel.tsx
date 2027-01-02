@@ -3,10 +3,12 @@ import { Download, ShieldCheck } from 'lucide-react';
 
 interface SharingPanelProps {
   onExportNotebook: () => void;
+  hasUncheckedEdit?: boolean;
 }
 
 export const SharingPanel: React.FC<SharingPanelProps> = ({
-  onExportNotebook
+  onExportNotebook,
+  hasUncheckedEdit = false
 }) => {
   return (
     <div className="panel">
@@ -25,11 +27,18 @@ export const SharingPanel: React.FC<SharingPanelProps> = ({
       <button
         type="button"
         onClick={onExportNotebook}
+        disabled={hasUncheckedEdit}
+        aria-describedby={hasUncheckedEdit ? 'notebook-blocked' : undefined}
         className="button"
       >
         <Download className="icon icon-small icon-accent" />
         Download Jupyter notebook
       </button>
+      {hasUncheckedEdit && (
+        <p id="notebook-blocked" className="text-small text-warning">
+          Validate or run your edit to include it.
+        </p>
+      )}
     </div>
   );
 };

@@ -138,6 +138,18 @@ Context: `DEC-002` requires provider-neutral generation and execution interfaces
 Decision: Define runtime-checkable `GenerationAdapter` and `ExecutionProvider` protocols with typed drafts, health, and capability metadata. Resolve the production defaults `offline_generator` and `aer_simulator` through a fail-closed registry. Keep `LocalAerExecutionProvider` as a wrapper around the existing sandbox path, keep `/v1/` request and response shapes unchanged, and use deterministic fake adapters only in tests. Hosted-model and hardware providers remain unregistered and unavailable in this phase.
 Consequences: Later adapters can be added behind the same protocols without changing the private simulator API. Unknown names fail closed. U7 still owns orchestration, approval, and job-status HTTP endpoints.
 
+### [DEC-012] Explanations and results follow the code on screen, and nothing opens on its own
+
+Date: 2027-01-02
+Status: Accepted
+Context: Explanations were attached to an experiment rather than to its code. After an edit, the page kept describing the original circuit, showed counts from before the edit as current, and said a run "confirms" superposition or entanglement whatever it had measured.
+Decision:
+- A written explanation is used only when the code exactly matches a catalog template or the built-in GHZ circuit. It is shown before a run, and stays with the measured counts after one.
+- Any other code gets no written explanation. Before a run the page says so. After a run it states only the counts and whether the simulation was ideal or noisy.
+- Every run, complete or failed, records the code version it used in `execution_result.backend_metadata.code_version`. The page marks results as old when that version's code differs from the editor.
+- Opening the page creates no experiment. It asks the user to choose a template or describe an experiment. Before, each page load saved a new copy of the first template.
+Consequences: A harmless edit, such as a new comment, also loses the written explanation; that is preferred to describing the wrong circuit. `backend_metadata` is an open map, so the record schema stays at `1.1.0`. Results saved before this change have no `code_version` and are not marked as old. Experiments already saved by earlier page loads are left in place.
+
 ## Maintaining This Log
 
 Add a new entry for any decision that changes a documented default, a public interface, a safety boundary, or a sharing/consent behavior. Superseding an old decision requires updating its status and linking the new entry, never silently deleting history.

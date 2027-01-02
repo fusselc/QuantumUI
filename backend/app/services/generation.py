@@ -5,6 +5,7 @@ from typing import Any
 from app.models.schemas import ExplanationByLevel
 from app.services.adapters import AdapterHealth, AdapterUnavailableError, GenerationDraft
 from app.services.execution import CircuitBuildError, describe_circuit_view_code
+from app.services.prompt_fit import NUMBER_WORDS, unmet_request
 from app.services.sandbox_contract import SandboxCircuitView
 from app.services.templates import TEMPLATES_CATALOG, list_templates
 
@@ -37,19 +38,6 @@ INTENT_RULES = [
     ),
 ]
 
-NUMBER_WORDS = {
-    "single": 1,
-    "one": 1,
-    "two": 2,
-    "three": 3,
-    "four": 4,
-    "five": 5,
-    "six": 6,
-    "seven": 7,
-    "eight": 8,
-    "nine": 9,
-    "ten": 10,
-}
 _NUMBER = r"\d+|" + "|".join(NUMBER_WORDS)
 QUBIT_COUNT = re.compile(rf"\b({_NUMBER})[\s-]+(?:(?:entangled|separate|physical|logical)\s+)?qubits?\b")
 GHZ_SIZE = re.compile(r"\bghz[\s-]?(\d+)\b")
@@ -74,6 +62,11 @@ GHZ_CODE = (
     "qc.measure([0, 1, 2], [0, 1, 2])\n"
 )
 
+GHZ_EXPLANATION = ExplanationByLevel(
+    beginner="This entangles three qubits into a GHZ state. All three qubits will measure identically (all 000 or all 111).",
+    intermediate="Constructs the 3-qubit GHZ state (|000> + |111>)/sqrt(2). Demonstrates multi-partite entanglement beyond pairs.",
+    technical="Unitary sequence CX_{1->2} * CX_{0->1} * H_0 |000> generates a maximally entangled 3-qubit state. Ideal measurement yields 50% |000> and 50% |111>.",
+)
 OFFLINE_ADAPTER_ID = "offline_generator"
 HOSTED_ADAPTER_ID = "hosted_llm"
 
@@ -86,6 +79,13 @@ def matched_experiment_id(code: str) -> str | None:
     if code == GHZ_CODE:
         return GHZ_EXPERIMENT_ID
     return next((t.template_id for t in list_templates() if t.qiskit_code == code), None)
+
+
+def written_explanation(code: str) -> ExplanationByLevel | None:
+    """Return the reviewed explanation for this exact code, or None once it has been edited."""
+    if code == GHZ_CODE:
+        return GHZ_EXPLANATION
+    return next((t.explanation_by_level for t in list_templates() if t.qiskit_code == code), None)
 
 
 class SafetyPolicyException(Exception):
@@ -132,10 +132,10 @@ class OfflineGenerator:
         found = QUBIT_COUNT.findall(text) + GHZ_SIZE.findall(text)
         return {NUMBER_WORDS[value] if value in NUMBER_WORDS else int(value) for value in found}
 
-    def _refusal(self, reason: str) -> UnrecognizedPromptError:
+    def _refusal(self, reason: str, hint: str = "") -> UnrecognizedPromptError:
         names = ", ".join(template.name for template in list_templates())
         return UnrecognizedPromptError(
-            f"{reason}, so no circuit was saved. Choose one of these templates: {names}. "
+            f"{reason}, so no circuit was saved. {hint}{' ' if hint else ''}Choose one of these templates: {names}. "
             "You can also ask for a 3-qubit GHZ state."
         )
 
@@ -153,6 +153,9 @@ class OfflineGenerator:
             raise self._refusal(
                 "Your prompt mentions noise, but this offline lab has no noisy version of that experiment"
             )
+        unmet = unmet_request(prompt_lower, code)
+        if unmet:
+            raise self._refusal(*unmet)
 
     def _describe_with_view(self, code: str, fallback: str) -> tuple[str, SandboxCircuitView | None]:
         try:
@@ -182,11 +185,6 @@ class OfflineGenerator:
             and 3 in self._requested_qubit_counts(prompt_lower)
         )
         if re.search(r"\bghz", prompt_lower) or entangles_three:
-            expl = ExplanationByLevel(
-                beginner="This entangles three qubits into a GHZ state. All three qubits will measure identically (all 000 or all 111).",
-                intermediate="Constructs the 3-qubit GHZ state (|000> + |111>)/sqrt(2). Demonstrates multi-partite entanglement beyond pairs.",
-                technical="Unitary sequence CX_{1->2} * CX_{0->1} * H_0 |000> generates a maximally entangled 3-qubit state. Ideal measurement yields 50% |000> and 50% |111>.",
-            )
             description, view = self._describe_with_view(
                 GHZ_CODE,
                 "Hadamard on qubit 0. CNOT from qubit 0 to 1. CNOT from qubit 1 to 2. Measure all three qubits.",
@@ -195,7 +193,7 @@ class OfflineGenerator:
             return GenerationDraft(
                 code=GHZ_CODE,
                 circuit_description=description,
-                explanation_by_level=expl,
+                explanation_by_level=GHZ_EXPLANATION,
                 confidence_notes="Matched the built-in 3-qubit GHZ example.",
                 adapter_id=self.adapter_id,
                 circuit_view=view,
@@ -240,7 +238,7 @@ class OfflineGenerator:
             )
 
         return ExplanationByLevel(
-            beginner=f"Your experiment completed with {total_shots} total runs. The outcomes were: {outcomes}. This matches the quantum probability predicted by your circuit.",
+            beginner=f"Your experiment completed with {total_shots} total runs. The outcomes were: {outcomes}.",
             intermediate=f"Empirical probability distribution across computational basis states: {outcomes}. The outcome distribution reflects wave function collapse according to Born's rule.",
             technical=f"Measurement sampling over {total_shots} shots yielded state histogram {raw_result}. Variance is bounded by binomial statistical shot noise (sigma = sqrt(N*p*(1-p))).",
         )

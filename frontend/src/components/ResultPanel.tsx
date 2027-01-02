@@ -5,31 +5,44 @@ import { ExecutionResult, ExplanationByLevel } from '../types';
 interface ResultPanelProps {
   result?: ExecutionResult;
   explanation?: ExplanationByLevel;
+  /** The code has changed since this result was produced. */
+  isStale?: boolean;
 }
 
-export const ResultPanel: React.FC<ResultPanelProps> = ({
-  result,
-  explanation
-}) => {
+const Explanation: React.FC<{ title: string; explanation: ExplanationByLevel }> = ({ title, explanation }) => {
   const [level, setLevel] = useState<'beginner' | 'intermediate' | 'technical'>('beginner');
 
-  if (result?.status === 'Failed' && result.error_message) {
-    return (
-      <div className="panel notice-danger" role="alert">
-        {result.error_message}
+  return (
+    <div className="explanation">
+      <div className="row row-spread">
+        <h3 className="panel-title">
+          <BookOpen className="icon icon-accent" aria-hidden="true" />
+          {title}
+        </h3>
+        <div className="level-switch">
+          {(['beginner', 'intermediate', 'technical'] as const).map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              aria-pressed={level === lvl}
+              onClick={() => setLevel(lvl)}
+              className={`level-option ${level === lvl ? 'level-option-active' : ''}`}
+            >
+              {lvl}
+            </button>
+          ))}
+        </div>
       </div>
-    );
-  }
 
-  if (!result || !result.raw_result) {
-    return (
-      <div className="panel empty-note">
-        Run the experiment to observe measurement outcomes and plain-language quantum explanations.
+      <div className="well">
+        {explanation[level]}
       </div>
-    );
-  }
+    </div>
+  );
+};
 
-  const rawCounts = result.raw_result;
+const Measurements: React.FC<{ result: ExecutionResult }> = ({ result }) => {
+  const rawCounts = result.raw_result ?? {};
   const totalShots = Object.values(rawCounts).reduce((a, b) => a + b, 0);
   const noiseMeta = result.noise_metadata;
   const isNoisy = Boolean(noiseMeta?.enabled || result.backend_metadata?.noise_enabled);
@@ -47,7 +60,7 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
       : undefined;
 
   return (
-    <div className="panel">
+    <>
       {/* Header with Telemetry */}
       <div className="row row-spread row-ruled">
         <div className="row row-title">
@@ -120,34 +133,39 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
           );
         })}
       </div>
+    </>
+  );
+};
 
-      {/* 3-Level Explanation Engine */}
-      {explanation && (
-        <div className="explanation">
-          <div className="row row-spread">
-            <span className="panel-title">
-              <BookOpen className="icon icon-accent" />
-              AI Explanation Layer:
-            </span>
-            <div className="level-switch">
-              {(['beginner', 'intermediate', 'technical'] as const).map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  aria-pressed={level === lvl}
-                  onClick={() => setLevel(lvl)}
-                  className={`level-option ${level === lvl ? 'level-option-active' : ''}`}
-                >
-                  {lvl}
-                </button>
-              ))}
-            </div>
-          </div>
+export const ResultPanel: React.FC<ResultPanelProps> = ({
+  result,
+  explanation,
+  isStale = false
+}) => {
+  const hasCounts = Boolean(result?.raw_result);
+  const failure = !isStale && result?.status === 'Failed' ? result.error_message : undefined;
 
-          <div className="well">
-            {explanation[level]}
-          </div>
+  return (
+    <div className="panel">
+      {/* Always on the page, so screen readers announce the notice when it appears. */}
+      <div role="status" className={hasCounts && isStale ? 'notice notice-warning' : undefined}>
+        {hasCounts && isStale && 'These results are from before your edit. Run again to update them.'}
+      </div>
+
+      {failure && (
+        <div className="notice notice-danger" role="alert">
+          {failure}
         </div>
+      )}
+
+      {result && hasCounts && <Measurements result={result} />}
+
+      {!failure && explanation && (
+        <Explanation title={hasCounts ? 'What this means' : 'What to expect'} explanation={explanation} />
+      )}
+
+      {!hasCounts && !failure && (
+        <p className="empty-note">Run the experiment to see its measurement outcomes.</p>
       )}
     </div>
   );

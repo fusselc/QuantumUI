@@ -14,6 +14,7 @@ import { ExecutionControlBar } from './components/ExecutionControlBar';
 import { ResultPanel } from './components/ResultPanel';
 import { ResultComparisonPanel, ComparisonRunOption } from './components/ResultComparisonPanel';
 import { SharingPanel } from './components/SharingPanel';
+import { currentCode, hasUncheckedEdit, resultIsStale } from './utils/experimentState';
 import { Atom, Shield, AlertCircle } from 'lucide-react';
 
 function getErrorMessage(err: unknown): string {
@@ -147,15 +148,15 @@ export const App: React.FC = () => {
         ]);
         setRecentExperiments([...saved].reverse());
         setTemplates(tpls);
-        if (tpls.length > 0) {
-          await handleSelectTemplate(tpls[0]);
-        }
       } catch (err) {
         console.error('Initialization error:', err);
+        setErrorMessage(
+          'QuantumUI could not reach its local server. Check that the backend is running, then reload this page.'
+        );
       }
     }
     void loadInitial();
-  }, [handleSelectTemplate]);
+  }, []);
 
   const handleGeneratePrompt = async () => {
     if (!promptText.trim()) return;
@@ -177,6 +178,8 @@ export const App: React.FC = () => {
   };
 
   const handleChooseTemplate = (tpl: Template) => {
+    // One request at a time: a late response would replace whatever was opened after it.
+    if (loading) return;
     // On small screens the list closes, so move focus to its button before the card disappears.
     // On wide screens the button is not shown, so focus stays on the card.
     setTemplatesOpen(false);
@@ -195,11 +198,12 @@ export const App: React.FC = () => {
 
   const handleValidateCode = async () => {
     if (!experiment) return;
-    const codeToValidate = experiment.user_edited_code || experiment.generated_code;
+    const codeToValidate = currentCode(experiment);
     setLoading(true);
     try {
       const updated = await api.validateCode(experiment.experiment_id, codeToValidate);
-      setExperiment(updated);
+      // The server only learns the shot count from a run, so keep the one on screen.
+      setExperiment({ ...updated, execution_config: experiment.execution_config });
       upsertExperimentHistory(updated);
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
@@ -213,7 +217,7 @@ export const App: React.FC = () => {
     setErrorMessage(null);
     setLoading(true);
     try {
-      const code = experiment.user_edited_code || experiment.generated_code;
+      const code = currentCode(experiment);
       const updated = await api.executeExperiment(
         experiment.experiment_id,
         { ...experiment.execution_config, backend_id: 'aer_simulator' },
@@ -233,14 +237,18 @@ export const App: React.FC = () => {
     window.open(`${import.meta.env.VITE_API_URL || 'http://localhost:8000/v1'}/experiments/${experiment.experiment_id}/export/notebook`, '_blank');
   };
 
-  const editorCode = experiment
-    ? (experiment.user_edited_code || experiment.generated_code)
-    : '';
-  const circuitIsStale = Boolean(
-    experiment &&
-    experiment.circuit_source_code &&
-    editorCode !== experiment.circuit_source_code
-  );
+  const editorCode = experiment ? currentCode(experiment) : '';
+  const uncheckedEdit = experiment !== null && hasUncheckedEdit(experiment);
+  const staleResult = experiment !== null && resultIsStale(experiment);
+  // The saved explanation describes the last checked code, so it is held back until the edit is
+  // checked, and while counts from older code are on screen.
+  const showsOldCounts = staleResult && Boolean(experiment?.execution_result.raw_result);
+  const explanation = uncheckedEdit || showsOldCounts ? undefined : experiment?.explanation_by_level;
+
+  const emptyMessage =
+    templates.length > 0
+      ? 'Choose a template or describe an experiment to begin.'
+      : 'No circuit to show yet.';
 
   const matchedName =
     experiment && openedFromPrompt && editorCode === experiment.generated_code
@@ -271,7 +279,7 @@ export const App: React.FC = () => {
         </div>
 
         <div className="row">
-          {experiment && <StatusBadge status={experiment.execution_result.status} />}
+          {experiment && <StatusBadge status={staleResult ? 'Draft' : experiment.execution_result.status} />}
         </div>
       </header>
 
@@ -320,6 +328,7 @@ export const App: React.FC = () => {
                 key={tpl.template_id}
                 template={tpl}
                 isSelected={selectedTemplate?.template_id === tpl.template_id}
+                isDisabled={loading}
                 onSelect={handleChooseTemplate}
               />
             ))}
@@ -331,18 +340,22 @@ export const App: React.FC = () => {
           <CircuitVisualizer
             operations={experiment?.circuit_operations || []}
             circuitDescription={experiment?.circuit_description}
-            stale={circuitIsStale}
+            stale={uncheckedEdit}
             matchedName={matchedName}
+            emptyMessage={experiment ? undefined : emptyMessage}
           />
 
-          <CodePanel
-            code={experiment ? (experiment.user_edited_code || experiment.generated_code) : ''}
-            isUserEdited={Boolean(experiment?.user_edited_code)}
-            onCodeChange={handleCodeChange}
-            onValidate={handleValidateCode}
-            validationReport={experiment?.validation_report}
-            isLoading={loading}
-          />
+          {experiment && (
+            <CodePanel
+              code={editorCode}
+              isUserEdited={editorCode !== experiment.generated_code}
+              onCodeChange={handleCodeChange}
+              onValidate={handleValidateCode}
+              validationReport={experiment.validation_report}
+              isLoading={loading}
+              hasUncheckedEdit={uncheckedEdit}
+            />
+          )}
 
           {experiment && (
             <CodeDiffPanel
@@ -354,6 +367,7 @@ export const App: React.FC = () => {
 
           {experiment && (
             <ExecutionControlBar
+              key={`run-${experiment.experiment_id}`}
               config={experiment.execution_config}
               onConfigChange={(newCfg) => setExperiment({ ...experiment, execution_config: { ...newCfg, backend_id: 'aer_simulator' } })}
               onExecute={handleExecute}
@@ -361,15 +375,18 @@ export const App: React.FC = () => {
             />
           )}
 
-          <ResultPanel
-            result={experiment?.execution_result}
-            explanation={experiment?.explanation_by_level}
-          />
+          {experiment && (
+            <ResultPanel
+              result={experiment.execution_result}
+              explanation={explanation}
+              isStale={staleResult}
+            />
+          )}
 
           <ResultComparisonPanel runs={comparisonRuns} />
 
           {experiment && (
-            <SharingPanel onExportNotebook={handleExportNotebook} />
+            <SharingPanel onExportNotebook={handleExportNotebook} hasUncheckedEdit={uncheckedEdit} />
           )}
         </section>
       </main>

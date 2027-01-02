@@ -9,6 +9,7 @@ interface CodePanelProps {
   onValidate: () => void;
   validationReport?: ValidationReport;
   isLoading: boolean;
+  hasUncheckedEdit?: boolean;
 }
 
 export const CodePanel: React.FC<CodePanelProps> = ({
@@ -17,7 +18,8 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   onCodeChange,
   onValidate,
   validationReport,
-  isLoading
+  isLoading,
+  hasUncheckedEdit = false
 }) => {
   const [copied, setCopied] = useState(false);
 
@@ -68,12 +70,19 @@ export const CodePanel: React.FC<CodePanelProps> = ({
         aria-label="Generated Qiskit Code"
         value={code}
         onChange={(e) => onCodeChange(e.target.value)}
+        readOnly={isLoading}
         rows={10}
         spellCheck={false}
         className="input input-code code-font custom-scrollbar"
       />
 
-      {validationReport && (
+      {hasUncheckedEdit && (
+        <p className="text-small text-warning">
+          Not checked since your edit. Validate or run it to check it.
+        </p>
+      )}
+
+      {validationReport && !hasUncheckedEdit && (
         <div className={`notice ${
           validationReport.is_valid
             ? 'notice-success'

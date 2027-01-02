@@ -164,7 +164,7 @@ def evaluate_case(case: dict[str, Any], generator: OfflineGenerator | None = Non
                     f"Leakage states {leakage_states} probability {leakage_prob:.3f} below {min_leakage_prob:.3f}"
                 )
 
-        run_expl = ExplanationService.generate_explanation(prompt, code, result)
+        run_expl = ExplanationService.generate_explanation(code, result)
         if not (run_expl.beginner and run_expl.intermediate and run_expl.technical):
             raise AssertionError("Post-execution 3-level explanation is incomplete")
         if "local qiskit aer" not in run_expl.beginner.lower():

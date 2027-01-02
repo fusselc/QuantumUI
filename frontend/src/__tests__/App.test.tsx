@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { api } from '../api/client';
 import { ExperimentRecord, Template } from '../types';
 import { expectNoAxeViolations } from '../test/axe';
+import { makeCompleteRecord, makeRecord } from '../test/records';
 
 const explanation = { beginner: 'b', intermediate: 'i', technical: 't' };
 
@@ -21,54 +22,20 @@ const bellTemplate: Template = {
   explanation_by_level: explanation,
 };
 
-function makeRecord(templateId: string): ExperimentRecord {
-  return {
-    schema_version: '1.1.0',
-    experiment_id: `exp-${templateId}`,
-    owner_id: 'anonymous_local',
-    created_at: '2026-12-31T00:00:00Z',
-    updated_at: '2026-12-31T00:00:00Z',
-    prompt_text: 'prompt',
-    template_id: templateId,
-    generated_code: 'generated code',
-    code_version_history: [],
-    circuit_operations: [],
-    circuit_source_code: 'generated code',
-    execution_config: {
-      primitive_type: 'Sampler',
-      backend_id: 'aer_simulator',
-      shots: 1024,
-      mode: 'job',
-      transpiler_settings: { optimization_level: 1 },
-    },
-    execution_result: { backend_metadata: {}, status: 'Draft', timestamps: {} },
-    explanation_by_level: explanation,
-    sharing_state: {
-      private: true,
-      repository: false,
-      dataset: false,
-      social: false,
-      research_package: false,
-      consent_timestamps: {},
-    },
-    provenance: {
-      qiskit_version: '1',
-      qiskit_aer_version: '1',
-      adapter_used: 'offline_generator',
-      schema_version: '1.1.0',
-      hardware_confirmed: false,
-    },
-  };
-}
-
 async function renderLoadedApp() {
   const view = render(<App />);
-  // The first template opens on load; wait until that finishes.
-  await waitFor(() => expect(screen.getByRole('button', { name: /generate circuit/i })).toBeEnabled());
+  await screen.findByRole('button', { name: /The Quantum Link/ });
   return view;
 }
 
+async function openTemplate(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /The Quantum Link/ }));
+  return screen.findByLabelText('Generated Qiskit Code');
+}
+
 async function generateFromPrompt(user: ReturnType<typeof userEvent.setup>) {
+  const prompt = screen.getByLabelText(/describe your quantum experiment/i);
+  if (!(prompt as HTMLTextAreaElement).value) await user.type(prompt, 'Make a Bell state');
   await user.click(screen.getByRole('button', { name: /generate circuit/i }));
 }
 
@@ -106,7 +73,7 @@ describe('Matched experiment label', () => {
     await screen.findByText(/^Matched:/);
     await user.click(screen.getByRole('button', { name: /The Quantum Link/ }));
 
-    await waitFor(() => expect(api.createExperiment).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(api.createExperiment).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/^Matched:/)).not.toBeInTheDocument();
   });
 
@@ -141,7 +108,7 @@ describe('Matched experiment label', () => {
 
     await generateFromPrompt(user);
 
-    await waitFor(() => expect(api.createExperiment).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.createExperiment).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/^Matched:/)).not.toBeInTheDocument();
   });
 });
@@ -185,5 +152,175 @@ describe('Template list on small screens', () => {
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveFocus();
+  });
+});
+
+const STALE_NOTICE = 'These results are from before your edit. Run again to update them.';
+
+describe('Editing after a run', () => {
+  it('marks the results as old and holds back the explanation and download', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderLoadedApp();
+    const editor = await openTemplate(user);
+    vi.spyOn(api, 'executeExperiment').mockResolvedValue(makeCompleteRecord('quantum-link'));
+    await user.click(screen.getByRole('button', { name: /run on local simulator/i }));
+    await screen.findByRole('status', { name: 'Status: Complete' });
+    const download = screen.getByRole('button', { name: /download jupyter notebook/i });
+    expect(screen.getByText('Written for beginners.')).toBeInTheDocument();
+    expect(download).toBeEnabled();
+
+    await user.type(editor, '!');
+
+    expect(screen.getByRole('status', { name: 'Status: Draft' })).toBeInTheDocument();
+    expect(screen.getByText(STALE_NOTICE)).toBeInTheDocument();
+    expect(screen.getByText('600 shots (58.6%)')).toBeInTheDocument();
+    expect(screen.queryByText('Written for beginners.')).not.toBeInTheDocument();
+    expect(download).toBeDisabled();
+    await expectNoAxeViolations(container);
+
+    await user.type(editor, '{Backspace}');
+
+    expect(screen.getByRole('status', { name: 'Status: Complete' })).toBeInTheDocument();
+    expect(screen.queryByText(STALE_NOTICE)).not.toBeInTheDocument();
+    expect(screen.getByText('Written for beginners.')).toBeInTheDocument();
+    expect(download).toBeEnabled();
+  });
+
+  it('does not describe an unchecked edit with the old explanation before a run', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    expect(screen.getByText('Written for beginners.')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Generated Qiskit Code'), '!');
+
+    expect(screen.queryByText('Written for beginners.')).not.toBeInTheDocument();
+  });
+});
+
+describe('Opening the page', () => {
+  it('invites a choice and saves nothing', async () => {
+    const { container } = await renderLoadedApp();
+
+    expect(screen.getByText('Choose a template or describe an experiment to begin.')).toBeInTheDocument();
+    expect(api.createExperiment).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Generated Qiskit Code')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /run on local simulator/i })).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('says when the local server cannot be reached', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(api.getTemplates).mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<App />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'QuantumUI could not reach its local server. Check that the backend is running, then reload this page.'
+    );
+    expect(screen.queryByText(/^Choose a template/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Code editor', () => {
+  it('opens an experiment without React warnings', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('can be emptied', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    const editor = await openTemplate(user);
+
+    await user.clear(editor);
+
+    expect(editor).toHaveValue('');
+  });
+
+  it('labels the code as edited only while it differs from the original', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    const editor = await openTemplate(user);
+    const label = () => within(editor.closest('.panel') as HTMLElement).queryByText('Edited by You');
+
+    await user.type(editor, '!');
+    expect(label()).toBeInTheDocument();
+
+    await user.type(editor, '{Backspace}');
+    expect(label()).not.toBeInTheDocument();
+  });
+
+  it('is locked during a run so the response cannot overwrite typing', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    const editor = await openTemplate(user);
+    let finish: (record: ExperimentRecord) => void = () => {};
+    vi.spyOn(api, 'executeExperiment').mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+
+    await user.click(screen.getByRole('button', { name: /run on local simulator/i }));
+    expect(editor).toHaveAttribute('readonly');
+
+    finish(makeCompleteRecord('quantum-link'));
+    await waitFor(() => expect(editor).not.toHaveAttribute('readonly'));
+  });
+});
+
+describe('Requests and local changes', () => {
+  it('runs the shot count on screen after validating', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    // The server still holds the shot count from the last run.
+    vi.spyOn(api, 'validateCode').mockResolvedValue(makeRecord('quantum-link'));
+    const execute = vi.spyOn(api, 'executeExperiment').mockResolvedValue(makeCompleteRecord('quantum-link'));
+    const shots = screen.getByLabelText(/shots/i);
+
+    await user.clear(shots);
+    await user.type(shots, '500');
+    await user.click(screen.getByRole('button', { name: /re-validate/i }));
+    const run = screen.getByRole('button', { name: /run on local simulator/i });
+    await waitFor(() => expect(run).toBeEnabled());
+    await user.click(run);
+
+    expect(shots).toHaveDisplayValue('500');
+    expect(execute.mock.calls[0][1]).toMatchObject({ shots: 500 });
+  });
+
+  it('ignores template clicks while a request is in progress', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    let finish: (record: ExperimentRecord) => void = () => {};
+    vi.spyOn(api, 'executeExperiment').mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await user.click(screen.getByRole('button', { name: /run on local simulator/i }));
+
+    const card = screen.getByRole('button', { name: /The Quantum Link/ });
+    expect(card).toHaveAttribute('aria-disabled', 'true');
+    await user.click(card);
+    expect(api.createExperiment).toHaveBeenCalledTimes(1);
+
+    finish(makeCompleteRecord('quantum-link'));
+    await waitFor(() => expect(card).not.toHaveAttribute('aria-disabled', 'true'));
+  });
+
+  it('does not show an old check result beside an unchecked edit', async () => {
+    const user = userEvent.setup();
+    const report = {
+      is_valid: true, syntax_passed: true, imports_passed: true, safety_passed: true, circuit_valid: true,
+      errors: [], unauthorized_imports: [], blocked_keywords: [],
+    };
+    vi.mocked(api.createExperiment).mockResolvedValue(makeRecord('quantum-link', { validation_report: report }));
+    await renderLoadedApp();
+    const editor = await openTemplate(user);
+    expect(screen.getByText(/Static AST Validation Passed/)).toBeInTheDocument();
+
+    await user.type(editor, 'import os');
+
+    expect(screen.queryByText(/Static AST Validation Passed/)).not.toBeInTheDocument();
+    expect(screen.getByText('Not checked since your edit. Validate or run it to check it.')).toBeInTheDocument();
   });
 });

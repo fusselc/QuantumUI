@@ -1,8 +1,11 @@
 import sys
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 from uuid import uuid4
+
+import nbformat
 
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(backend_dir))
@@ -50,6 +53,14 @@ class TestStoreAndExport(unittest.TestCase):
         self.assertEqual(path.name, "experiments")
         self.assertEqual(path.parent.name, "data")
         self.assertNotIn("tmp", path.parts)
+
+    def test_exported_notebook_is_valid_without_warnings(self):
+        record = ExperimentRecord(prompt_text="Bell", generated_code="qc = None")
+        notebook = ExportService.to_jupyter_notebook(record)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            nbformat.validate(nbformat.from_dict(notebook))
+        self.assertEqual([cell["id"] for cell in notebook["cells"]], [f"cell-{n}" for n in range(1, 6)])
 
     def test_export_jupyter_notebook(self):
         rec = ExperimentRecord(

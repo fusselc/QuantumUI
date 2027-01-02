@@ -4,15 +4,11 @@ TEMPLATES_CATALOG: dict[str, Template] = {
     "coin-flipper": Template(
         template_id="coin-flipper",
         name="The Quantum Coin Flipper",
-        description="Creates a 50/50 superposition on a single qubit using a Hadamard gate, yielding true quantum randomness.",
+        description="Creates a 50/50 superposition on a single qubit using a Hadamard gate. The simulator imitates quantum randomness.",
         difficulty=DifficultyLevel.BEGINNER,
         category="Foundations",
         prompt_text="Create a single-qubit quantum coin flipper using a Hadamard gate, then measure the qubit.",
-        suggestion_chips=[
-            "Change shot count to 2048",
-            "Add a second Hadamard gate to observe interference",
-            "View statevector telemetry",
-        ],
+        suggestion_chips=["Show interference with two Hadamard gates", "Flip a noisy quantum coin"],
         qiskit_code=(
             "from qiskit import QuantumCircuit\n\n"
             "# 1 Qubit, 1 Classical bit\n"
@@ -24,7 +20,7 @@ TEMPLATES_CATALOG: dict[str, Template] = {
         explanation_by_level=ExplanationByLevel(
             beginner="This experiment places a single coin (qubit) into a spinning state in mid-air (superposition). Until measured, it is in a combination of heads (0) and tails (1). When measured, it lands on 0 or 1 with equal 50% probability.",
             intermediate="A single qubit initialized in state |0> is transformed by the Hadamard gate (H) into the superposition state (|0> + |1>)/sqrt(2). Measurement collapses this wave function with equal probability |c_i|^2 = 0.5 to state |0> or |1>.",
-            technical="Applies unitary operator H = 1/sqrt(2) * [[1, 1], [1, -1]] mapping basis state |0> -> |+>. Computational basis measurement projects the density operator onto |0><0| or |1><1| with equal eigenvalues.",
+            technical="Applies unitary operator H = 1/sqrt(2) * [[1, 1], [1, -1]] mapping basis state |0> -> |+>. Computational basis measurement projects the density operator onto |0><0| or |1><1| with equal probabilities.",
         ),
     ),
     "quantum-link": Template(
@@ -34,11 +30,7 @@ TEMPLATES_CATALOG: dict[str, Template] = {
         difficulty=DifficultyLevel.BEGINNER,
         category="Foundations",
         prompt_text="Create an entangled Bell State on two qubits using a Hadamard and a CNOT gate, then measure both.",
-        suggestion_chips=[
-            "Try changing CNOT control target",
-            "Swap initial state with X gate",
-            "Read the beginner explanation after you run",
-        ],
+        suggestion_chips=["Entangle three qubits", "Make a noisy Bell state"],
         qiskit_code=(
             "from qiskit import QuantumCircuit\n\n"
             "# 2 Qubits, 2 Classical bits\n"
@@ -61,11 +53,7 @@ TEMPLATES_CATALOG: dict[str, Template] = {
         difficulty=DifficultyLevel.BEGINNER,
         category="Foundations",
         prompt_text="Initialize a qubit, put it into superposition, apply a pi/4 Phase Shift (P gate), and measure.",
-        suggestion_chips=[
-            "Increase rotation to pi/2 (S gate)",
-            "Increase rotation to pi (Z gate)",
-            "Add a second Hadamard to detect phase",
-        ],
+        suggestion_chips=["Make a phase flip", "Show interference with two Hadamard gates"],
         qiskit_code=(
             "from qiskit import QuantumCircuit\nimport math\n\n"
             "# 1 Qubit, 1 Classical bit\n"
@@ -88,10 +76,7 @@ TEMPLATES_CATALOG: dict[str, Template] = {
         difficulty=DifficultyLevel.BEGINNER,
         category="Foundations",
         prompt_text="Demonstrate quantum interference using two consecutive Hadamard gates to return a qubit deterministically to state 0.",
-        suggestion_chips=[
-            "Add a Pauli-X gate between Hadamards",
-            "Add a Z gate between Hadamards to see constructive interference on state 1",
-        ],
+        suggestion_chips=["Show decoherence between two Hadamard gates", "Flip a quantum coin"],
         qiskit_code=(
             "from qiskit import QuantumCircuit\n\n"
             "qc = QuantumCircuit(1, 1)\n"
@@ -113,7 +98,7 @@ TEMPLATES_CATALOG: dict[str, Template] = {
         difficulty=DifficultyLevel.BEGINNER,
         category="Foundations",
         prompt_text="Create the minus superposition state |-> using an X gate followed by a Hadamard gate.",
-        suggestion_chips=["Observe difference from |+> state", "Add a Z gate to flip back to |+>"],
+        suggestion_chips=["Flip a quantum coin", "Apply a phase shift"],
         qiskit_code=(
             "from qiskit import QuantumCircuit\n\n"
             "qc = QuantumCircuit(1, 1)\n"
@@ -135,11 +120,7 @@ TEMPLATES_CATALOG: dict[str, Template] = {
         difficulty=DifficultyLevel.INTERMEDIATE,
         category="Noise & Decoherence",
         prompt_text="Create a noisy Bell state with depolarizing gate error on the local Qiskit Aer simulator and measure both qubits.",
-        suggestion_chips=[
-            "Lower the CNOT depolarizing error from 0.08 to 0.01",
-            "Remove noise_model to compare against an ideal Bell state",
-            "Increase shots to 2048 to inspect error leakage counts",
-        ],
+        suggestion_chips=["Make a Bell state without noise", "Flip a noisy quantum coin"],
         qiskit_code=(
             "from qiskit import QuantumCircuit\n"
             "from qiskit_aer.noise import NoiseModel, depolarizing_error\n\n"
@@ -167,11 +148,7 @@ TEMPLATES_CATALOG: dict[str, Template] = {
         difficulty=DifficultyLevel.INTERMEDIATE,
         category="Noise & Decoherence",
         prompt_text="Demonstrate asymmetric readout error on a single-qubit superposition using a local Qiskit Aer NoiseModel.",
-        suggestion_chips=[
-            "Make the readout error symmetric [[0.90, 0.10], [0.10, 0.90]]",
-            "Replace H with X to see how often |1> is misread as 0",
-            "Compare with the ideal Quantum Coin Flipper",
-        ],
+        suggestion_chips=["Flip a quantum coin without noise", "Make a noisy Bell state"],
         qiskit_code=(
             "from qiskit import QuantumCircuit\n"
             "from qiskit_aer.noise import NoiseModel, ReadoutError\n\n"
@@ -198,11 +175,7 @@ TEMPLATES_CATALOG: dict[str, Template] = {
         difficulty=DifficultyLevel.INTERMEDIATE,
         category="Noise & Decoherence",
         prompt_text="Simulate amplitude damping and phase damping decoherence between two Hadamard gates on the local Aer simulator.",
-        suggestion_chips=[
-            "Set phase damping to 0.0 to isolate amplitude damping",
-            "Increase damping rates to watch |1> error counts grow",
-            "Compare against ideal Quantum Interference",
-        ],
+        suggestion_chips=["Show interference without noise", "Make a noisy Bell state"],
         qiskit_code=(
             "from qiskit import QuantumCircuit\n"
             "from qiskit_aer.noise import NoiseModel, amplitude_damping_error, phase_damping_error\n\n"

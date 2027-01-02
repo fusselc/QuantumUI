@@ -192,6 +192,11 @@ class CodeValidator:
         safety_passed = len(blocked_keywords) == 0 and len(unauthorized_imports) == 0
         circuit_valid = ("QuantumCircuit" in code_str) and syntax_passed and qubit_limit_passed
 
+        if not code_str.strip():
+            errors.append("There is no code to run. Write a circuit or choose a template.")
+        elif not circuit_valid and not errors:
+            errors.append("This code does not create a QuantumCircuit.")
+
         is_valid = syntax_passed and imports_passed and safety_passed and circuit_valid and len(errors) == 0
 
         return ValidationReport(

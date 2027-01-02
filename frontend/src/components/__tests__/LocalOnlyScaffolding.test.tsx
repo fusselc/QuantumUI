@@ -58,6 +58,40 @@ describe('ExecutionControlBar (local-only scaffolding)', () => {
   });
 });
 
+describe('Shots box', () => {
+  function renderShots() {
+    const onConfigChange = vi.fn();
+    const view = render(
+      <ExecutionControlBar config={simulatorConfig} onConfigChange={onConfigChange} onExecute={vi.fn()} isLoading={false} />
+    );
+    return { ...view, onConfigChange, box: screen.getByLabelText(/shots/i) };
+  }
+
+  it('keeps what was typed after being cleared', async () => {
+    const user = userEvent.setup();
+    const { box, onConfigChange } = renderShots();
+
+    await user.clear(box);
+    await user.type(box, '500');
+
+    expect(box).toHaveDisplayValue('500');
+    expect(onConfigChange).toHaveBeenLastCalledWith(expect.objectContaining({ shots: 500 }));
+    expect(screen.getByRole('button', { name: /run on local simulator/i })).toBeEnabled();
+  });
+
+  it.each(['', '0', '100001', '1.5', '-5'])('explains that "%s" cannot be used and stops the run', async (value) => {
+    const { container, box, onConfigChange } = renderShots();
+
+    fireEvent.change(box, { target: { value } });
+
+    expect(box).toHaveAccessibleDescription('Enter a whole number from 1 to 100,000.');
+    expect(box).toBeInvalid();
+    expect(screen.getByRole('button', { name: /run on local simulator/i })).toBeDisabled();
+    expect(onConfigChange).not.toHaveBeenCalled();
+    await expectNoAxeViolations(container);
+  });
+});
+
 describe('SharingPanel (local-only scaffolding)', () => {
   it('offers private notebook download only and no public sharing or Colab launch controls', async () => {
     const user = userEvent.setup();
@@ -76,6 +110,15 @@ describe('SharingPanel (local-only scaffolding)', () => {
     const downloadButton = screen.getByRole('button', { name: /download jupyter notebook/i });
     await user.click(downloadButton);
     expect(onExportNotebook).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains why an unchecked edit cannot be downloaded yet', async () => {
+    const { container } = render(<SharingPanel onExportNotebook={vi.fn()} hasUncheckedEdit />);
+
+    const download = screen.getByRole('button', { name: /download jupyter notebook/i });
+    expect(download).toBeDisabled();
+    expect(download).toHaveAccessibleDescription('Validate or run your edit to include it.');
+    await expectNoAxeViolations(container);
   });
 
   it('has no axe accessibility violations', async () => {

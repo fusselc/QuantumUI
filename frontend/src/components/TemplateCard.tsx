@@ -5,6 +5,7 @@ import { Atom } from 'lucide-react';
 interface TemplateCardProps {
   template: Template;
   isSelected: boolean;
+  isDisabled?: boolean;
   onSelect: (template: Template) => void;
 }
 
@@ -17,6 +18,7 @@ const difficultyClassName: Record<DifficultyLevel, string> = {
 export const TemplateCard: React.FC<TemplateCardProps> = ({
   template,
   isSelected,
+  isDisabled = false,
   onSelect
 }) => {
   return (
@@ -24,6 +26,7 @@ export const TemplateCard: React.FC<TemplateCardProps> = ({
       tabIndex={0}
       role="button"
       aria-pressed={isSelected}
+      aria-disabled={isDisabled}
       onClick={() => onSelect(template)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
