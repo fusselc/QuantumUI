@@ -10,6 +10,7 @@ interface CircuitVisualizerProps {
   matchedName?: string;
   /** Shown instead of a circuit when no experiment is open. */
   emptyMessage?: string;
+  headingRef?: React.Ref<HTMLHeadingElement>;
 }
 
 const gateClassName: Record<string, string> = {
@@ -85,13 +86,14 @@ export const CircuitVisualizer: React.FC<CircuitVisualizerProps> = ({
   circuitDescription,
   stale,
   matchedName,
-  emptyMessage
+  emptyMessage,
+  headingRef
 }) => {
   return (
     <div className="panel">
       <div className="row row-title">
         <Eye className="icon icon-accent" />
-        <h3 className="panel-title">Circuit</h3>
+        <h3 ref={headingRef} tabIndex={-1} className="panel-title">Circuit</h3>
       </div>
 
       {/* Always rendered: screen readers announce text added to an existing status region. */}

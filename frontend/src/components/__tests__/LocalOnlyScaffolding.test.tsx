@@ -24,8 +24,9 @@ describe('ExecutionControlBar (local-only scaffolding)', () => {
       <ExecutionControlBar
         config={simulatorConfig}
         onConfigChange={onConfigChange}
+        onShotsValidChange={vi.fn()}
         onExecute={vi.fn()}
-        isLoading={false}
+        activity="idle"
       />
     );
 
@@ -49,8 +50,9 @@ describe('ExecutionControlBar (local-only scaffolding)', () => {
       <ExecutionControlBar
         config={simulatorConfig}
         onConfigChange={vi.fn()}
+        onShotsValidChange={vi.fn()}
         onExecute={vi.fn()}
-        isLoading={false}
+        activity="idle"
       />
     );
 
@@ -62,7 +64,7 @@ describe('Shots box', () => {
   function renderShots() {
     const onConfigChange = vi.fn();
     const view = render(
-      <ExecutionControlBar config={simulatorConfig} onConfigChange={onConfigChange} onExecute={vi.fn()} isLoading={false} />
+      <ExecutionControlBar config={simulatorConfig} onConfigChange={onConfigChange} onShotsValidChange={vi.fn()} onExecute={vi.fn()} activity="idle" />
     );
     return { ...view, onConfigChange, box: screen.getByLabelText(/shots/i) };
   }

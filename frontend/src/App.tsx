@@ -1,16 +1,23 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { api } from './api/client';
 import {
+  Activity,
   Template,
-  ExperimentRecord
+  ExecutionStatus,
+  ExperimentRecord,
+  ExplanationLevel
 } from './types';
 import { StatusBadge } from './components/StatusBadge';
 import { PromptBox } from './components/PromptBox';
 import { TemplateCard } from './components/TemplateCard';
 import { CircuitVisualizer } from './components/CircuitVisualizer';
+import { TryNextPanel } from './components/TryNextPanel';
+import { CodeSection } from './components/CodeSection';
 import { CodePanel } from './components/CodePanel';
 import { CodeDiffPanel } from './components/CodeDiffPanel';
 import { ExecutionControlBar } from './components/ExecutionControlBar';
+import { ExplanationPanel } from './components/ExplanationPanel';
+import { WelcomePanel } from './components/WelcomePanel';
 import { ResultPanel } from './components/ResultPanel';
 import { ResultComparisonPanel, ComparisonRunOption } from './components/ResultComparisonPanel';
 import { SharingPanel } from './components/SharingPanel';
@@ -18,6 +25,10 @@ import { currentCode, hasUncheckedEdit, resultIsStale } from './utils/experiment
 import { Atom, Shield, AlertCircle } from 'lucide-react';
 
 function getErrorMessage(err: unknown): string {
+  // fetch throws a TypeError when no answer came back, with a message such as "Failed to fetch".
+  if (err instanceof TypeError) {
+    return 'QuantumUI could not reach its local server. Check that the backend is running, then try again.';
+  }
   if (err && typeof err === 'object' && 'detail' in err && typeof err.detail === 'string' && err.detail) {
     return err.detail;
   }
@@ -111,7 +122,14 @@ export const App: React.FC = () => {
   const [openedFromPrompt, setOpenedFromPrompt] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const templatesToggleRef = useRef<HTMLButtonElement>(null);
-  const [loading, setLoading] = useState(false);
+  const [invalidShotsIn, setInvalidShotsIn] = useState<string | null>(null);
+  const [explanationLevel, setExplanationLevel] = useState<ExplanationLevel>('beginner');
+  const [activity, setActivity] = useState<Activity>('idle');
+  const loading = activity !== 'idle';
+  const circuitHeadingRef = useRef<HTMLHeadingElement>(null);
+  const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const shotsRef = useRef<HTMLInputElement>(null);
+  const focusWhenIdle = useRef<'circuit' | 'results' | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const upsertExperimentHistory = useCallback((record: ExperimentRecord) => {
@@ -126,15 +144,16 @@ export const App: React.FC = () => {
     setPromptText(tpl.prompt_text);
     setOpenedFromPrompt(false);
     setErrorMessage(null);
-    setLoading(true);
+    setActivity('opening');
     try {
       const exp = await api.createExperiment({ template_id: tpl.template_id });
       setExperiment(exp);
+      focusWhenIdle.current = 'circuit';
       upsertExperimentHistory(exp);
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      setActivity('idle');
     }
   }, [upsertExperimentHistory]);
 
@@ -158,22 +177,45 @@ export const App: React.FC = () => {
     void loadInitial();
   }, []);
 
-  const handleGeneratePrompt = async () => {
-    if (!promptText.trim()) return;
+  // Wait for the new content to render, then take keyboard and screen reader users to it.
+  useEffect(() => {
+    if (activity !== 'idle') return;
+    const target = focusWhenIdle.current;
+    focusWhenIdle.current = null;
+    if (!target) return;
+    const heading = (target === 'circuit' ? circuitHeadingRef : resultsHeadingRef).current;
+    heading?.focus({ preventScroll: true });
+    // Show the whole panel, not only its heading. Results start at the top, so the counts fit under them.
+    heading?.closest('.panel')?.scrollIntoView({ block: target === 'results' ? 'start' : 'nearest' });
+  }, [activity]);
+
+  // The error is pinned to the bottom of the screen. Keep the control that failed clear of it.
+  useEffect(() => {
+    const alert = document.querySelector('.app-error');
+    const focused = document.activeElement;
+    if (!errorMessage || !alert || !focused || focused === document.body) return;
+    const hidden = focused.getBoundingClientRect().bottom - alert.getBoundingClientRect().top;
+    if (hidden > 0) window.scrollBy(0, hidden + 8);
+  }, [errorMessage]);
+
+  const handleGeneratePrompt = async (prompt: string) => {
+    if (!prompt.trim()) return;
+    setPromptText(prompt);
     // Clear first so a repeated match is announced again.
     setOpenedFromPrompt(false);
     setErrorMessage(null);
-    setLoading(true);
+    setActivity('generating');
     try {
-      const exp = await api.createExperiment({ prompt_text: promptText });
+      const exp = await api.createExperiment({ prompt_text: prompt });
       setExperiment(exp);
       upsertExperimentHistory(exp);
       setSelectedTemplate(null);
       setOpenedFromPrompt(true);
+      focusWhenIdle.current = 'circuit';
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      setActivity('idle');
     }
   };
 
@@ -181,7 +223,7 @@ export const App: React.FC = () => {
     // One request at a time: a late response would replace whatever was opened after it.
     if (loading) return;
     // On small screens the list closes, so move focus to its button before the card disappears.
-    // On wide screens the button is not shown, so focus stays on the card.
+    // Focus moves on to the circuit once the experiment opens.
     setTemplatesOpen(false);
     templatesToggleRef.current?.focus();
     void handleSelectTemplate(tpl);
@@ -199,7 +241,8 @@ export const App: React.FC = () => {
   const handleValidateCode = async () => {
     if (!experiment) return;
     const codeToValidate = currentCode(experiment);
-    setLoading(true);
+    setErrorMessage(null);
+    setActivity('validating');
     try {
       const updated = await api.validateCode(experiment.experiment_id, codeToValidate);
       // The server only learns the shot count from a run, so keep the one on screen.
@@ -208,14 +251,14 @@ export const App: React.FC = () => {
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      setActivity('idle');
     }
   };
 
   const handleExecute = async () => {
     if (!experiment) return;
     setErrorMessage(null);
-    setLoading(true);
+    setActivity('running');
     try {
       const code = currentCode(experiment);
       const updated = await api.executeExperiment(
@@ -224,11 +267,12 @@ export const App: React.FC = () => {
         code
       );
       setExperiment(updated);
+      focusWhenIdle.current = 'results';
       upsertExperimentHistory(updated);
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      setActivity('idle');
     }
   };
 
@@ -240,10 +284,22 @@ export const App: React.FC = () => {
   const editorCode = experiment ? currentCode(experiment) : '';
   const uncheckedEdit = experiment !== null && hasUncheckedEdit(experiment);
   const staleResult = experiment !== null && resultIsStale(experiment);
+  const status: ExecutionStatus | undefined =
+    activity === 'running' ? 'Running (Simulator)'
+    : activity === 'validating' ? 'Validating'
+    : staleResult ? 'Draft'
+    : experiment?.execution_result.status;
   // The saved explanation describes the last checked code, so it is held back until the edit is
   // checked, and while counts from older code are on screen.
   const showsOldCounts = staleResult && Boolean(experiment?.execution_result.raw_result);
   const explanation = uncheckedEdit || showsOldCounts ? undefined : experiment?.explanation_by_level;
+
+  const runFailed = !staleResult && experiment?.execution_result.status === 'Failed';
+  const expectation = experiment?.execution_result.raw_result || runFailed ? undefined : explanation;
+
+  const canTryNext = !staleResult && experiment?.execution_result.status === 'Complete';
+  const nextSuggestions =
+    templates.find((tpl) => tpl.template_id === experiment?.template_id)?.suggestion_chips ?? [];
 
   const emptyMessage =
     templates.length > 0
@@ -279,7 +335,7 @@ export const App: React.FC = () => {
         </div>
 
         <div className="row">
-          {experiment && <StatusBadge status={staleResult ? 'Draft' : experiment.execution_result.status} />}
+          {status && <StatusBadge status={status} />}
         </div>
       </header>
 
@@ -292,6 +348,8 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {!experiment && <WelcomePanel canStart={templates.length > 0} />}
+
       {/* Main Workspace (12-Column Responsive Grid) */}
       <main className="workspace">
         {/* Left Column: Templates Catalog & Guided Prompt (5 Cols) */}
@@ -299,9 +357,9 @@ export const App: React.FC = () => {
           <PromptBox
             promptText={promptText}
             onPromptChange={setPromptText}
-            onSubmit={handleGeneratePrompt}
+            onSubmit={() => void handleGeneratePrompt(promptText)}
             suggestionChips={selectedTemplate?.suggestion_chips || []}
-            isLoading={loading}
+            activity={activity}
           />
 
           <div className="row row-spread">
@@ -343,26 +401,19 @@ export const App: React.FC = () => {
             stale={uncheckedEdit}
             matchedName={matchedName}
             emptyMessage={experiment ? undefined : emptyMessage}
+            headingRef={circuitHeadingRef}
           />
 
-          {experiment && (
-            <CodePanel
-              code={editorCode}
-              isUserEdited={editorCode !== experiment.generated_code}
-              onCodeChange={handleCodeChange}
-              onValidate={handleValidateCode}
-              validationReport={experiment.validation_report}
-              isLoading={loading}
-              hasUncheckedEdit={uncheckedEdit}
-            />
-          )}
-
-          {experiment && (
-            <CodeDiffPanel
-              key={experiment.experiment_id}
-              versions={experiment.code_version_history}
-              currentCode={editorCode}
-            />
+          {expectation && (
+            <div className="panel">
+              <ExplanationPanel
+                key={experiment?.experiment_id}
+                title="What to expect"
+                explanation={expectation}
+                initialLevel={explanationLevel}
+                onLevelChange={setExplanationLevel}
+              />
+            </div>
           )}
 
           {experiment && (
@@ -370,8 +421,10 @@ export const App: React.FC = () => {
               key={`run-${experiment.experiment_id}`}
               config={experiment.execution_config}
               onConfigChange={(newCfg) => setExperiment({ ...experiment, execution_config: { ...newCfg, backend_id: 'aer_simulator' } })}
+              onShotsValidChange={(valid) => setInvalidShotsIn(valid ? null : experiment.experiment_id)}
               onExecute={handleExecute}
-              isLoading={loading}
+              shotsRef={shotsRef}
+              activity={activity}
             />
           )}
 
@@ -380,7 +433,36 @@ export const App: React.FC = () => {
               result={experiment.execution_result}
               explanation={explanation}
               isStale={staleResult}
+              headingRef={resultsHeadingRef}
+              explanationLevel={explanationLevel}
+              onExplanationLevelChange={setExplanationLevel}
             />
+          )}
+
+          {canTryNext && (
+            <TryNextPanel
+              suggestions={nextSuggestions}
+              onSuggestion={(prompt) => void handleGeneratePrompt(prompt)}
+              onChangeShots={() => shotsRef.current?.focus()}
+              blocked={loading}
+            />
+          )}
+
+          {experiment && (
+            <CodeSection key={experiment.experiment_id}>
+              <CodePanel
+                code={editorCode}
+                isUserEdited={editorCode !== experiment.generated_code}
+                onCodeChange={handleCodeChange}
+                onValidate={handleValidateCode}
+                onRun={handleExecute}
+                canRun={invalidShotsIn !== experiment.experiment_id}
+                validationReport={experiment.validation_report}
+                activity={activity}
+                hasUncheckedEdit={uncheckedEdit}
+              />
+              <CodeDiffPanel versions={experiment.code_version_history} currentCode={editorCode} />
+            </CodeSection>
           )}
 
           <ResultComparisonPanel runs={comparisonRuns} />

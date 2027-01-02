@@ -150,6 +150,18 @@ Decision:
 - Opening the page creates no experiment. It asks the user to choose a template or describe an experiment. Before, each page load saved a new copy of the first template.
 Consequences: A harmless edit, such as a new comment, also loses the written explanation; that is preferred to describing the wrong circuit. `backend_metadata` is an open map, so the record schema stays at `1.1.0`. Results saved before this change have no `code_version` and are not marked as old. Experiments already saved by earlier page loads are left in place.
 
+### [DEC-013] Run sits beside the circuit, code is closed by default, and keyboard tests use a real browser
+
+Date: 2027-01-02
+Status: Accepted
+Context: The Run button was below the code, off the first screen on a desktop and about two screens down on a phone. Pressing Run dropped keyboard focus, and the page did not say that a run was in progress. The simulated browser used by Vitest has no layout and cannot detect either fault.
+Decision:
+- The page order is circuit, what to expect, Run, results, what to try next, then the code, closed. People who edit code open it once per experiment and can run it from there.
+- Opening an experiment moves focus to the circuit, and a finished run moves it to the results.
+- Keyboard tests run in Chromium with Playwright (`@playwright/test`, a development dependency only) against the real backend, in their own CI job.
+- Alternatives considered: leaving the code open, which keeps the page long; and one step per screen, which is a larger rebuild and slows returning users.
+Consequences: Editing takes one more click. Keyboard users who browse templates are taken to the circuit each time they open one. Running the keyboard tests locally needs the backend dependencies and a Chromium download.
+
 ## Maintaining This Log
 
 Add a new entry for any decision that changes a documented default, a public interface, a safety boundary, or a sharing/consent behavior. Superseding an old decision requires updating its status and linking the new entry, never silently deleting history.

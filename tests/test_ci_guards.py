@@ -49,6 +49,14 @@ def test_ci_workflow_enforces_sandbox_integration_and_coverage_floor() -> None:
     assert "--cov-fail-under=83" in ci_yml
 
 
+def test_ci_runs_keyboard_tests_without_hardware() -> None:
+    ci_yml = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "  keyboard-tests:\n" in ci_yml
+    job = ci_yml.split("  keyboard-tests:\n", 1)[1].split("\n\n  ", 1)[0]
+    assert "npm run e2e" in job
+    assert 'QUANTUMUI_HARDWARE_ENABLED: "false"' in job
+
+
 def test_providers_endpoint_exposes_only_local_simulator() -> None:
     response = client.get("/v1/providers")
     assert response.status_code == 200

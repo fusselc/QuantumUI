@@ -47,7 +47,7 @@ describe('PromptBox', () => {
         onPromptChange={vi.fn()}
         onSubmit={onSubmit}
         suggestionChips={[]}
-        isLoading={false}
+        activity="idle"
       />
     );
 
@@ -60,7 +60,7 @@ describe('PromptBox', () => {
         onPromptChange={vi.fn()}
         onSubmit={onSubmit}
         suggestionChips={[]}
-        isLoading={false}
+        activity="idle"
       />
     );
 
@@ -79,7 +79,7 @@ describe('PromptBox', () => {
         onPromptChange={onPromptChange}
         onSubmit={vi.fn()}
         suggestionChips={sampleTemplate.suggestion_chips}
-        isLoading={false}
+        activity="idle"
       />
     );
 
@@ -92,12 +92,13 @@ describe('PromptBox', () => {
         onPromptChange={onPromptChange}
         onSubmit={vi.fn()}
         suggestionChips={sampleTemplate.suggestion_chips}
-        isLoading={true}
+        activity="generating"
       />
     );
 
     expect(screen.getByLabelText(/describe your quantum experiment/i)).toBeDisabled();
-    expect(screen.getByRole('button', { name: /translating to qiskit/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /generate circuit/i })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('Turning your idea into a quantum circuit...');
   });
 
   it('has no axe accessibility violations', async () => {
@@ -107,7 +108,7 @@ describe('PromptBox', () => {
         onPromptChange={vi.fn()}
         onSubmit={vi.fn()}
         suggestionChips={sampleTemplate.suggestion_chips}
-        isLoading={false}
+        activity="idle"
       />
     );
 

@@ -5,3 +5,6 @@ import { cleanup } from '@testing-library/react';
 afterEach(() => {
   cleanup();
 });
+
+// jsdom has no layout, so it does not provide scrolling.
+Element.prototype.scrollIntoView = () => {};

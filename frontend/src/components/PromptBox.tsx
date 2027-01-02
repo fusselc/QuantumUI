@@ -1,21 +1,30 @@
 import React from 'react';
 import { Sparkles, ArrowRight } from 'lucide-react';
+import { Activity } from '../types';
+import { ActionButton } from './ActionButton';
 
 interface PromptBoxProps {
   promptText: string;
   onPromptChange: (text: string) => void;
   onSubmit: () => void;
   suggestionChips: string[];
-  isLoading: boolean;
+  activity: Activity;
 }
+
+const PROGRESS: Partial<Record<Activity, string>> = {
+  opening: 'Opening the experiment...',
+  generating: 'Turning your idea into a quantum circuit...',
+};
 
 export const PromptBox: React.FC<PromptBoxProps> = ({
   promptText,
   onPromptChange,
   onSubmit,
   suggestionChips,
-  isLoading
+  activity
 }) => {
+  const loading = activity !== 'idle';
+
   return (
     <div className="panel">
       <div className="row row-spread">
@@ -33,7 +42,7 @@ export const PromptBox: React.FC<PromptBoxProps> = ({
           onChange={(e) => onPromptChange(e.target.value)}
           placeholder="e.g. Create a 2-qubit circuit, put qubit 0 into superposition, entangle it with qubit 1, and measure both."
           rows={3}
-          disabled={isLoading}
+          disabled={loading}
           className="input input-area"
         />
       </div>
@@ -55,15 +64,19 @@ export const PromptBox: React.FC<PromptBoxProps> = ({
       )}
 
       <div className="row row-end">
-        <button
-          type="button"
+        {/* Always rendered: screen readers announce text added to an existing status region. */}
+        <p role="status" className="text-small text-muted">
+          {PROGRESS[activity]}
+        </p>
+        <ActionButton
           onClick={onSubmit}
-          disabled={isLoading || !promptText.trim()}
+          blocked={loading}
+          disabled={!promptText.trim()}
           className="button button-primary"
         >
-          {isLoading ? 'Translating to Qiskit...' : 'Generate Circuit'}
+          Generate Circuit
           <ArrowRight className="icon icon-small" />
-        </button>
+        </ActionButton>
       </div>
     </div>
   );

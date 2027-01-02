@@ -19,9 +19,20 @@ All notable changes to QuantumUI are documented in this file. The format is base
 - Small screens (below 768px) now show the template list behind a "Show templates" button, so the circuit is no longer far down the page.
 - `frontend/src/__tests__/styles.test.ts` fails when a component uses a CSS class that no stylesheet defines.
 - The Circuit panel now shows which experiment a prompt matched, for example "Matched: The Quantum Link (Bell State)" or "Matched: GHZ State (3 qubits)", and announces it to screen readers. The label is hidden once the code is edited.
-- The result panel explains a known circuit before it is run, under "What to expect" (`DEC-012`).
+- The page explains a known circuit before it is run, under "What to expect" (`DEC-012`).
+- A welcome that says what QuantumUI does and that everything is private and simulated. It goes away once an experiment is open.
+- "Try changing something" after a finished run: related experiments that open straight away, and a shortcut to the Shots box.
+- Short definitions for 14 terms in beginner explanations, and for "shots" beside its box.
+- Keyboard-only browser tests (`frontend/e2e/`, `npm run e2e`) and a `keyboard-tests` CI job.
+- `docs/22_USABILITY_TEST.md`, a script for testing the first experiment with beginners.
 
 ### Fixed
+- Errors stay on screen wherever the person is on the page, and a server that cannot be reached is explained in plain English instead of "Failed to fetch".
+- The definition of "noise" no longer says the simulator added noise after an ideal run.
+- On screens narrower than about 416px the header scrolls with the page, so it cannot hide the control that has focus.
+- Run now sits beside the circuit instead of below the code, which is closed under "See and edit the code" (`DEC-013`).
+- Keyboard focus is no longer lost when a request starts. It moves to the circuit when an experiment opens, and to the results when a run finishes.
+- The status badge says "Running (Simulator)" and "Validating" while those happen, and progress text names the action in progress.
 - Explanations now describe the code that is on screen. Edited circuits no longer get the original circuit's explanation, and no explanation claims that a run "confirms" an effect (`DEC-012`).
 - Results from before an edit are marked as old, the status badge returns to Draft, and the notebook download waits until the edit is validated or run.
 - Every suggestion chip now opens a different working experiment. Before, 13 of the 22 chips were refused and 5 opened a circuit without the change they described.

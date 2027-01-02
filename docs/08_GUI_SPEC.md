@@ -28,6 +28,14 @@ Renders the generated circuit using labeled gates and a distinct visual treatmen
 
 Monospaced, syntax-highlighted Qiskit code view with a persistent badge: "AI-generated" or "Edited by you." Includes copy, edit, and regenerate actions, each a clearly labeled button rather than an icon-only control.
 
+### Code Section
+
+Holds the Code Panel and the "What changed?" view. It is closed when an experiment opens, sits below the results, and has its own Run button that follows the same rules as the main one.
+
+### Definitions
+
+In beginner explanations, the first use of each known term is a button that opens a short definition under the text. Close, Escape, or the term itself closes it. Terms live in `frontend/src/utils/glossary.ts`.
+
 ### Execution Control Bar
 
 Shows backend selector (Simulator vs. Hardware, visually and structurally separated), shot count input, and the primary run action. Hardware selection triggers the confirmation flow specified in `07_UX_SPEC.md`; this must be a distinct visual step, not a modal that only changes the button label.

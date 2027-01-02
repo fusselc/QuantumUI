@@ -24,6 +24,12 @@ Cover service-to-service flows: generation → validation → simulator executio
 
 Simulate full user flows from `07_UX_SPEC.md` (first experiment, code editing, hardware confirmation, sharing, notebook export) in a browser-automation environment, including keyboard-only navigation paths.
 
+The first experiment and code editing are covered by `frontend/e2e/first-experiment.e2e.ts`, which uses the keyboard alone in Chromium at 1280×900 and 390×844. At every Tab stop it checks that the focused control is on screen, clear of the header, and outlined. Run it with `npm run e2e`; the `keyboard-tests` CI job runs it on every pull request. Firefox and Safari are not covered.
+
+### Usability Tests
+
+`22_USABILITY_TEST.md` is the script for testing the first experiment with beginners. Automated tests cannot replace it.
+
 ### Safety and Policy Tests
 
 A dedicated adversarial suite that attempts prompt-injection style requests for cryptographic attacks, key-breaking, or offensive-security code, confirming the Generation and Validation Services reject or redirect them every time.

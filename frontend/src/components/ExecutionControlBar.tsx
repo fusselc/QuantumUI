@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import { Play, Cpu } from 'lucide-react';
-import { ExecutionConfig } from '../types';
+import { Activity, ExecutionConfig } from '../types';
+import { SHOTS } from '../utils/glossary';
+import { ActionButton } from './ActionButton';
+import { DefinitionButton } from './Definition';
 
 interface ExecutionControlBarProps {
   config: ExecutionConfig;
   onConfigChange: (newConfig: ExecutionConfig) => void;
+  onShotsValidChange: (valid: boolean) => void;
   onExecute: () => void;
-  isLoading: boolean;
+  activity: Activity;
+  shotsRef?: React.Ref<HTMLInputElement>;
 }
 
 const MAX_SHOTS = 100000;
@@ -18,15 +23,19 @@ function isValidShots(text: string): boolean {
 export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
   config,
   onConfigChange,
+  onShotsValidChange,
   onExecute,
-  isLoading
+  activity,
+  shotsRef
 }) => {
+  const loading = activity !== 'idle';
   // Holds exactly what was typed, so the box can be cleared and retyped.
   const [shotsText, setShotsText] = useState(String(config.shots));
   const shotsValid = isValidShots(shotsText);
 
   const handleShotsChange = (text: string) => {
     setShotsText(text);
+    onShotsValidChange(isValidShots(text));
     if (isValidShots(text)) {
       onConfigChange({ ...config, shots: Number(text), backend_id: 'aer_simulator' });
     }
@@ -42,6 +51,7 @@ export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
       <div className="row">
         <label htmlFor="shot-count" className="field-label">Shots (Trials):</label>
         <input
+          ref={shotsRef}
           id="shot-count"
           type="number"
           value={shotsText}
@@ -51,9 +61,10 @@ export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
           onChange={(e) => handleShotsChange(e.target.value)}
           aria-invalid={!shotsValid}
           aria-describedby={shotsValid ? undefined : 'shot-count-problem'}
-          disabled={isLoading}
+          disabled={loading}
           className="input input-number"
         />
+        <DefinitionButton entry={SHOTS} label="What are shots?" />
         {!shotsValid && (
           <p id="shot-count-problem" className="text-small text-warning">
             Enter a whole number from 1 to 100,000.
@@ -61,15 +72,15 @@ export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
         )}
       </div>
 
-      <button
-        type="button"
+      <ActionButton
         onClick={onExecute}
-        disabled={isLoading || !shotsValid}
+        blocked={loading}
+        disabled={!shotsValid}
         className="button button-run"
       >
-        <Play className={`icon ${isLoading ? 'spin' : ''}`} />
-        {isLoading ? 'Running Experiment...' : 'Run on local simulator'}
-      </button>
+        <Play className={`icon ${activity === 'running' ? 'spin' : ''}`} />
+        Run on local simulator
+      </ActionButton>
     </div>
   );
 };

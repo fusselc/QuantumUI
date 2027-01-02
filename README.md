@@ -102,7 +102,7 @@ The local setup is intended for one trusted user on their own computer; do not e
 - [Testing and release gates](docs/14_TESTING.md)
 - [Agent contributor instructions](AGENTS.md)
 
-Current CI checks Linux and Windows simulator tests, frontend lint/tests/build, Docker image builds, secret scanning and a real Linux worker-container integration suite. A CI result is not a public deployment review.
+Current CI checks Linux and Windows simulator tests, frontend lint/tests/build, keyboard-only browser tests, Docker image builds, secret scanning and a real Linux worker-container integration suite. A CI result is not a public deployment review.
 
 ### Golden evaluation set
 

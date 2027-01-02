@@ -1,14 +1,18 @@
 import React, { useState } from 'react';
-import { Code, Copy, Check, ShieldCheck, RefreshCw } from 'lucide-react';
-import { ValidationReport } from '../types';
+import { Code, Copy, Check, Play, ShieldCheck, RefreshCw } from 'lucide-react';
+import { Activity, ValidationReport } from '../types';
+import { ActionButton } from './ActionButton';
 
 interface CodePanelProps {
   code: string;
   isUserEdited: boolean;
   onCodeChange: (newCode: string) => void;
   onValidate: () => void;
+  onRun: () => void;
+  /** False while the shot count beside the main Run button cannot be used. */
+  canRun: boolean;
   validationReport?: ValidationReport;
-  isLoading: boolean;
+  activity: Activity;
   hasUncheckedEdit?: boolean;
 }
 
@@ -17,10 +21,13 @@ export const CodePanel: React.FC<CodePanelProps> = ({
   isUserEdited,
   onCodeChange,
   onValidate,
+  onRun,
+  canRun,
   validationReport,
-  isLoading,
+  activity,
   hasUncheckedEdit = false
 }) => {
+  const loading = activity !== 'idle';
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -45,16 +52,15 @@ export const CodePanel: React.FC<CodePanelProps> = ({
         </div>
 
         <div className="row">
-          <button
-            type="button"
+          <ActionButton
             onClick={onValidate}
-            disabled={isLoading}
+            blocked={loading}
             className="button"
             title="Re-validate Python syntax and quantum circuit"
           >
-            <RefreshCw className={`icon icon-small ${isLoading ? 'spin' : ''}`} />
+            <RefreshCw className={`icon icon-small ${activity === 'validating' ? 'spin' : ''}`} />
             Re-Validate
-          </button>
+          </ActionButton>
           <button
             type="button"
             onClick={handleCopy}
@@ -70,11 +76,28 @@ export const CodePanel: React.FC<CodePanelProps> = ({
         aria-label="Generated Qiskit Code"
         value={code}
         onChange={(e) => onCodeChange(e.target.value)}
-        readOnly={isLoading}
+        readOnly={loading}
         rows={10}
         spellCheck={false}
         className="input input-code code-font custom-scrollbar"
       />
+
+      <div className="row">
+        <ActionButton
+          onClick={onRun}
+          blocked={loading || !canRun}
+          aria-describedby={canRun ? undefined : 'run-code-blocked'}
+          className="button button-run"
+        >
+          <Play className={`icon ${activity === 'running' ? 'spin' : ''}`} />
+          Run this code
+        </ActionButton>
+        {!canRun && (
+          <p id="run-code-blocked" className="text-small text-warning">
+            Enter a valid shot count above to run.
+          </p>
+        )}
+      </div>
 
       {hasUncheckedEdit && (
         <p className="text-small text-warning">
