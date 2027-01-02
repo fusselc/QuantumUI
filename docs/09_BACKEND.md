@@ -10,7 +10,7 @@ This document describes QuantumUI's backend services: their responsibilities, in
 |---|---|---|
 | API Gateway | Auth, routing, rate limits, consent gate | REST/GraphQL entry points |
 | Generation Service | Natural-language-to-Qiskit drafting | `generate_code`, `explain_result` |
-| Validation Service | Static checks, policy screening | `validate_code(draft) -> report` |
+| Validation Service | Static checks, policy screening | `validate_code(draft) -> report` (static), `check_circuit(draft) -> report, circuit` (also builds it) |
 | Execution Service | Simulator/hardware job management | `submit_job`, `get_status`, `get_result` |
 | Explanation Service | Multi-level result interpretation | `explain(execution_record, level)` |
 | Experiment Store | Canonical experiment records | `save`, `get`, `list`, `update_sharing_state` |

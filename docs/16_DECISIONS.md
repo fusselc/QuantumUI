@@ -162,6 +162,18 @@ Decision:
 - Alternatives considered: leaving the code open, which keeps the page long; and one step per screen, which is a larger rebuild and slows returning users.
 Consequences: Editing takes one more click. Keyboard users who browse templates are taken to the circuit each time they open one. Running the keyboard tests locally needs the backend dependencies and a Chromium download.
 
+### [DEC-014] One safety filter, and Validate builds the circuit
+
+Date: 2027-01-02
+Status: Accepted
+Context: Prompts and code had separate copies of a narrow phrase list. "Hack a bitcoin wallet using superposition" was accepted, and a code comment containing "rsa break" was blocked. Validate reported "passed" for circuits that could not be built, because the failed build was not part of the report.
+Decision:
+- `services/policy.py` holds the only list. A sentence is refused when it aims an action at a target. Learning questions are allowed, unless they ask the lab to do it or name someone's own property.
+- Validate builds the circuit in the sandbox and reports a failed build or a missing measurement. After a failed run, the report is no longer marked valid.
+- Requests are limited to 2,000 characters for prompts and 20,000 for code. Saved experiments are not limited.
+- Detecting attacks from the shape of a circuit was rejected: it cannot be done reliably, and 20 simulated qubits cannot threaten real encryption.
+Consequences: Some harmless wording is refused, such as "so nobody can steal my key". Rewording can get past the filter, so it is not a security control. Code that passed Validate before can now be rejected if it could not have run. Faults that appear only during simulation still surface at Run.
+
 ## Maintaining This Log
 
 Add a new entry for any decision that changes a documented default, a public interface, a safety boundary, or a sharing/consent behavior. Superseding an old decision requires updating its status and linking the new entry, never silently deleting history.

@@ -26,7 +26,7 @@ POST   /v1/experiments                     Create from prompt or template       
 GET    /v1/experiments                     List experiments (limit today; cursor planned)  [active v0.1.0]
 GET    /v1/experiments/{id}                Retrieve one                                    [active v0.1.0]
 POST   /v1/experiments/{id}/generate       Request or regenerate code                      [active v0.1.0]
-POST   /v1/experiments/{id}/validate       Run static validation                           [active v0.1.0]
+POST   /v1/experiments/{id}/validate       Check code and build its circuit                [active v0.1.0]
 POST   /v1/experiments/{id}/approve        Record explicit execution approval              [scheduled Unit U7]
 POST   /v1/experiments/{id}/execute        Submit for execution (simulator default)        [active v0.1.0]
 GET    /v1/experiments/{id}/status         Poll execution status                           [scheduled Unit U7]
@@ -36,6 +36,8 @@ POST   /v1/experiments/{id}/export/github  Commit reviewed experiment to GitHub 
 ```
 
 > **Note (`v0.1.0`):** `GET /v1/experiments/{id}/export/colab` is currently present as a fail-closed stub explaining that Colab launch is unavailable in the local lab (download the `.ipynb` instead).
+
+Prompts can have up to 2,000 characters and code up to 20,000. Longer input returns `422`. `validate` reports a circuit that cannot be built, or has no measurement, in `validation_report`; it does not simulate.
 
 Experiment responses include top-level `schema_version: "1.1.0"`. `GET /v1/experiments/{id}` returns RFC 9457 problem details when a saved file is unreadable (`422`, title `Experiment Record Unreadable`) or uses an unsupported schema version (`409`, title `Unsupported Experiment Schema`). List skips unreadable files so one damaged record cannot hide the rest of the private history.
 
