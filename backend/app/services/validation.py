@@ -66,7 +66,8 @@ class CodeValidator:
         attack = find_attack_request(code_str)
         if attack is not None:
             blocked_keywords.append(attack)
-            errors.append(f"Safety Boundary Triggered: {REFUSAL}")
+            quoted = attack if len(attack) <= 80 else f"{attack[:80]}..."
+            errors.append(f'Safety Boundary Triggered: {REFUSAL} The line that caused this: "{quoted}"')
 
         # 2. Syntax check via AST parsing
         syntax_passed = True

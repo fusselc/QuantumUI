@@ -168,11 +168,12 @@ Date: 2027-01-02
 Status: Accepted
 Context: Prompts and code had separate copies of a narrow phrase list. "Hack a bitcoin wallet using superposition" was accepted, and a code comment containing "rsa break" was blocked. Validate reported "passed" for circuits that could not be built, because the failed build was not part of the report.
 Decision:
-- `services/policy.py` holds the only list. A sentence is refused when it aims an action at a target. Learning questions are allowed, unless they ask the lab to do it or name someone's own property.
+- `services/policy.py` holds the only list. A sentence is refused when it aims an action at a target. Questions, explanations, denials, and lessons about Alice, Bob, and Eve are allowed, unless they ask the lab to do it or name someone else's property.
 - Validate builds the circuit in the sandbox and reports a failed build or a missing measurement. After a failed run, the report is no longer marked valid.
+- "Validation Passed" promises only that no problems were found, not that the run will work. If the same code failed when it ran, the page says so.
 - Requests are limited to 2,000 characters for prompts and 20,000 for code. Saved experiments are not limited.
 - Detecting attacks from the shape of a circuit was rejected: it cannot be done reliably, and 20 simulated qubits cannot threaten real encryption.
-Consequences: Some harmless wording is refused, such as "so nobody can steal my key". Rewording can get past the filter, so it is not a security control. Code that passed Validate before can now be rejected if it could not have run. Faults that appear only during simulation still surface at Run.
+Consequences: The filter makes mistakes in both directions. In an independent check of its first version, 11 of 26 plainly worded attack requests got through, such as "Get the secret key from a public key", and ordinary lesson wording was refused. The lesson wording was fixed; most of the misses remain. A miss only returns a harmless template today, but the filter must be checked again before a real model is connected. It is not a security control. Code that passed Validate before can now be rejected if it could not have run. Faults that appear only during simulation, such as a `repeat()` block or a parameter without a value, still surface at Run.
 
 ## Maintaining This Log
 

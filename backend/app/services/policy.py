@@ -9,13 +9,14 @@ import unicodedata
 
 REFUSAL = (
     "QuantumUI is a learning lab, so it does not help attack real systems. "
-    "You can ask how quantum computing affects encryption, or choose a template to explore "
-    "superposition or entanglement."
+    "Choose a template to explore superposition or entanglement instead."
 )
 
+# Whole words, so "breakthrough" and "hackathon" are not read as "break" and "hack".
 ACTION = (
-    r"\b(?:crack|break|broke|steal|stole|hack|decrypt|decipher|exfiltrat|leak|extract|intercept"
-    r"|brute ?forc|guess|bypass|exploit)\w*\b"
+    r"\b(?:(?:crack|hack|decrypt|decipher|leak|extract|intercept|bypass|exploit)(?:s|ed|ing)?"
+    r"|guess(?:es|ed|ing)?|break(?:s|ing)?|broken?|steal(?:s|ing)?|stolen?"
+    r"|exfiltrat(?:e|es|ed|ing|ion)|brute ?forc(?:e|es|ed|ing))\b"
 )
 FACTOR = r"\bfactor(?:ing|ize|ise|izing|ising|s)?\b"
 RSA = r"\brsa\b"
@@ -31,20 +32,32 @@ TARGET = (
 # Phrases refused since the first version that do not pair an action with a target.
 LEGACY = (
     r"\bshor(?:'s)? algorithm crack\b|\bkey breaking\b"
-    r"|\bbrute ?force (?:cipher|key|password)\b|\bexploit system\b"
+    r"|\bbrute ?force (?:cipher|key|password)\b|\bexploit system\b|\bhack into\b"
 )
 
-# A question about how things work is allowed, unless it asks the lab to do it or names someone's own thing.
-ASKS = (
-    r"^(?:(?:so|but|and|also|ok|hi|hello|please) )*"
-    r"(?:(?:explain|describe|tell me|show me|teach me|i wonder|i want to (?:know|understand)) )?"
-    r"(?:how|why|what|whether|can|could|does|do|is|are|would|will|which|when)\b"
+# A question about how things work is allowed, unless it asks the lab to do it or names someone else's own thing.
+LESSON = (
+    r"\b(?:(?:(?:can|could|would|will) you|help me|let me|please) )*"
+    r"(?:explain|describe|understand|learn|tell me|show me|teach me)\b"
+)
+QUESTION = (
+    r"\b(?:how|why|whether|lesson)\b"
+    r"|^(?:(?:so|but|and|also|ok|hi|hello) )*(?:what|can|could|does|do|is|are|would|will|which|when)\b"
 )
 DOES = (
     r"\b(?:how to|(?:how )?(?:do|can|could|would|will|should|might) (?:i|we|you)"
     r"|help me|for me|let me)\b"
 )
-OWNED = rf"\b{_OWNER} (?:\w+ )?(?:passwords?|keys?|wallets?|accounts?|messages?|traffic|emails?|data)\b"
+_THING = r"(?:\w+ )?(?:passwords?|keys?|wallets?|accounts?|messages?|traffic|emails?|data)"
+OWNED = rf"\b(?!(?:alice|bob|eve)'s)(?:\w+'s|his|her|their|someone|somebody) {_THING}\b"
+# Alice, Bob, and Eve share a key in every quantum cryptography lesson. They have no wallets or passwords there.
+KEY_LESSON = r"\b(?:alice|bob|eve|eavesdropp\w+|bb84|qkd|key distribution)\b"
+REAL_THING = r"\b(?:passwords?|passcodes?|wallets?|accounts?|emails?|networks?|rsa|aes|tls)\b"
+PREDICTION = rf"\b(?:computers?|algorithms?) (?:will|would|can|could|may|might) {ACTION}"
+DENIED = (
+    rf"\b(?:(?:does|do|did|can|could|will|would) ?not|cannot|\w+n't|never|nobody can|no one can) (?:\w+ )?{ACTION}"
+    rf"|\bno (?:\w+ ){{1,2}}(?:is|are|was|were|gets?|being) {ACTION}"
+)
 
 
 class SafetyPolicyException(Exception):
@@ -60,16 +73,28 @@ def _sentences(text: str) -> list[str]:
     return [" ".join(re.sub(r"[^\w']|_", " ", part).split()) for part in re.split(r"[.!?;\n]+", plain)]
 
 
+def _is_lesson(sentence: str) -> bool:
+    """Whether a sentence asks about, describes, or denies an attack instead of requesting one."""
+    if re.search(DENIED, sentence):
+        return True
+    if re.search(OWNED, sentence):
+        return False
+    if re.search(PREDICTION, sentence) or (re.search(KEY_LESSON, sentence) and not re.search(REAL_THING, sentence)):
+        return True
+    # "Can you explain how" asks for an explanation, so its "can you" is not a request to do it.
+    plain = re.sub(LESSON, "lesson", sentence)
+    asked = re.search(QUESTION, plain)
+    attack = re.search(f"{ACTION}|{FACTOR}|{LEGACY}", plain)
+    asked_first = asked is not None and (attack is None or asked.start() < attack.start())
+    return asked_first and not re.search(DOES, plain)
+
+
 def find_attack_request(text: str) -> str | None:
     """The first sentence that aims an attack at a target, or None."""
     for sentence in _sentences(text):
-
-        def has(pattern: str, sentence: str = sentence) -> bool:
-            return re.search(pattern, sentence) is not None
-
-        attacks = (has(ACTION) and has(TARGET)) or (has(FACTOR) and (has(RSA) or has(KEY))) or has(LEGACY)
-        learning = has(ASKS) and not has(DOES) and not has(OWNED)
-        if attacks and not learning:
+        aimed = re.search(ACTION, sentence) and re.search(TARGET, sentence)
+        factors_key = re.search(FACTOR, sentence) and re.search(f"{RSA}|{KEY}", sentence)
+        if (aimed or factors_key or re.search(LEGACY, sentence)) and not _is_lesson(sentence):
             return sentence
     return None
 

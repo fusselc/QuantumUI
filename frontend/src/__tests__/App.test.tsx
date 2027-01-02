@@ -314,6 +314,25 @@ describe('Requests and local changes', () => {
     await waitFor(() => expect(card).not.toHaveAttribute('aria-disabled', 'true'));
   });
 
+  it('does not say a check passed when that code failed to run', async () => {
+    const user = userEvent.setup();
+    const report = {
+      is_valid: true, syntax_passed: true, imports_passed: true, safety_passed: true, circuit_valid: true,
+      errors: [], unauthorized_imports: [], blocked_keywords: [],
+    };
+    const record = makeCompleteRecord('quantum-link');
+    vi.mocked(api.createExperiment).mockResolvedValue({
+      ...record,
+      validation_report: report,
+      execution_result: { ...record.execution_result, status: 'Failed', raw_result: undefined, error_message: 'It failed.' },
+    });
+    await renderLoadedApp();
+    await openTemplate(user);
+
+    expect(screen.queryByText(/Validation Passed/)).not.toBeInTheDocument();
+    expect(screen.getByText(/The check found no problems, but this code failed when it ran./)).toBeInTheDocument();
+  });
+
   it('does not show an old check result beside an unchecked edit', async () => {
     const user = userEvent.setup();
     const report = {
@@ -324,7 +343,7 @@ describe('Requests and local changes', () => {
     await renderLoadedApp();
     const editor = await openTemplate(user);
     expect(screen.getByText(/Validation Passed/)).toBeInTheDocument();
-    expect(screen.getByText(/The circuit was built and is ready to run/)).toBeInTheDocument();
+    expect(screen.getByText(/No problems found. Run it to see results./)).toBeInTheDocument();
 
     await user.type(editor, 'import os');
 

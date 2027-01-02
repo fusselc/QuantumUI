@@ -37,7 +37,7 @@ POST   /v1/experiments/{id}/export/github  Commit reviewed experiment to GitHub 
 
 > **Note (`v0.1.0`):** `GET /v1/experiments/{id}/export/colab` is currently present as a fail-closed stub explaining that Colab launch is unavailable in the local lab (download the `.ipynb` instead).
 
-Prompts can have up to 2,000 characters and code up to 20,000. Longer input returns `422`. `validate` reports a circuit that cannot be built, or has no measurement, in `validation_report`; it does not simulate.
+Prompts can have up to 2,000 characters and code up to 20,000. Longer input returns `422`. A saved experiment with longer code still opens, but must be shortened before it can be checked or run. `validate` reports a circuit that cannot be built, or has no measurement, in `validation_report`; it does not simulate.
 
 Experiment responses include top-level `schema_version: "1.1.0"`. `GET /v1/experiments/{id}` returns RFC 9457 problem details when a saved file is unreadable (`422`, title `Experiment Record Unreadable`) or uses an unsupported schema version (`409`, title `Unsupported Experiment Schema`). List skips unreadable files so one damaged record cannot hide the rest of the private history.
 

@@ -440,6 +440,17 @@ class TestAPI(unittest.TestCase):
         self.assertFalse(data["validation_report"]["is_valid"])
         self.assertEqual(data["validation_report"]["errors"], [data["execution_result"]["error_message"]])
 
+    def test_circuit_that_fails_in_simulation_is_not_called_unbuilt(self):
+        code = (
+            "from qiskit import QuantumCircuit\nfrom qiskit.circuit import Parameter\n"
+            "qc = QuantumCircuit(1, 1)\nqc.rx(Parameter('a'), 0)\nqc.measure(0, 0)\n"
+        )
+        exp_id = self._coin_flipper()["experiment_id"]
+        data = self._execute(exp_id, code)
+        self.assertEqual(data["execution_result"]["status"], "Failed")
+        self.assertNotIn("did not build", data["circuit_description"])
+        self.assertIn(data["execution_result"]["error_message"], data["circuit_description"])
+
     def test_failed_edit_drops_the_old_explanation(self):
         created = self._coin_flipper()
         failed = self._execute(created["experiment_id"], "import os")

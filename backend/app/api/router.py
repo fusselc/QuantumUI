@@ -91,7 +91,7 @@ def apply_circuit_view(record: ExperimentRecord, code: str, circuit_view: Sandbo
         record.circuit_operations = circuit_operations_from_view(circuit_view)
         return
     errors = record.validation_report.errors if record.validation_report else []
-    record.circuit_description = " ".join(["This code did not build a circuit.", "; ".join(errors)]).strip()
+    record.circuit_description = " ".join(["There is no circuit to show for this code.", "; ".join(errors)]).strip()
     record.circuit_operations = []
 
 

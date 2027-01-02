@@ -1,4 +1,8 @@
 import os
+import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 from app.main import app
@@ -39,6 +43,20 @@ def test_sandbox_worker_dockerfile_is_minimal_non_root() -> None:
         "data/",
     ):
         assert forbidden not in instructions, f"Worker Dockerfile must not include {forbidden}"
+
+
+def test_sandbox_worker_image_contains_every_module_it_imports(tmp_path: Path) -> None:
+    """The image copies files one by one, so a new import can break it while every other test passes."""
+    dockerfile = (REPO_ROOT / "backend" / "sandbox" / "Dockerfile").read_text(encoding="utf-8")
+    for source, target in re.findall(r"^COPY (\S+\.py) /app/(\S+)$", dockerfile, flags=re.MULTILINE):
+        destination = tmp_path / target
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO_ROOT / source, destination)
+
+    entrypoint = tmp_path / "sandbox" / "entrypoint.py"
+    load = f"import runpy; runpy.run_path({str(entrypoint)!r}, run_name='loaded')"
+    result = subprocess.run([sys.executable, "-I", "-c", load], capture_output=True, text=True, timeout=60)  # noqa: S603
+    assert result.returncode == 0, result.stderr
 
 
 def test_ci_workflow_enforces_sandbox_integration_and_coverage_floor() -> None:

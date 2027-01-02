@@ -17,7 +17,7 @@ Primary risks include: leaked provider credentials or API keys, unauthorized pub
 ## Safety Boundaries
 
 - The Generation Service and Validation Service must reject or redirect any request for cryptographic attacks, key breaking, malware, or other offensive-security content, replacing it with an educational, non-actionable explanation, per `12_AI.md`.
-- One filter (`backend/app/services/policy.py`) holds these rules for prompts and for code. It refuses a sentence that aims an action, such as "crack" or "steal", at a target, such as a password or RSA. Questions about how things work are allowed, unless they ask the lab to do it or name someone's own property (`DEC-014`).
+- One filter (`backend/app/services/policy.py`) holds these rules for prompts and for code. It refuses a sentence that aims an action, such as "crack" or "steal", at a target, such as a password or RSA. Questions and lessons about how things work are meant to be allowed, unless they ask the lab to do it or name someone else's property. It makes mistakes in both directions (`DEC-014`).
 - The filter states what the lab is for. It is not a security control, because rewording can get past it. The sandbox below is what protects the computer.
 - Execution Adapter Plugins must pass a policy-compliance test suite before listing, per `11_PLUGINS.md`.
 - Hardware execution always requires explicit, distinct user confirmation to prevent accidental or abusive consumption of shared quantum compute, per `07_UX_SPEC.md`.
