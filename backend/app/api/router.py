@@ -26,10 +26,10 @@ from app.services.execution import CircuitBuildError, describe_circuit_code, pac
 from app.services.explanation import ExplanationService
 from app.services.export import ExportService
 from app.services.generation import (
-    SafetyPolicyException,
     UnrecognizedPromptError,
     matched_experiment_id,
 )
+from app.services.policy import SafetyPolicyException
 from app.services.registry import get_execution_provider, get_generation_adapter, list_execution_providers
 from app.services.sandbox_contract import SandboxCircuitView
 from app.services.schema_migrate import ExperimentRecordLoadError, UnsupportedExperimentSchemaError

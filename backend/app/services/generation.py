@@ -5,6 +5,7 @@ from typing import Any
 from app.models.schemas import ExplanationByLevel
 from app.services.adapters import AdapterHealth, AdapterUnavailableError, GenerationDraft
 from app.services.execution import CircuitBuildError, describe_circuit_view_code
+from app.services.policy import refuse_attack_request
 from app.services.prompt_fit import NUMBER_WORDS, unmet_request
 from app.services.sandbox_contract import SandboxCircuitView
 from app.services.templates import TEMPLATES_CATALOG, list_templates
@@ -88,12 +89,6 @@ def written_explanation(code: str) -> ExplanationByLevel | None:
     return next((t.explanation_by_level for t in list_templates() if t.qiskit_code == code), None)
 
 
-class SafetyPolicyException(Exception):
-    def __init__(self, message: str, pattern: str):
-        super().__init__(message)
-        self.pattern = pattern
-
-
 class UnrecognizedPromptError(Exception):
     """The offline matcher could not map a prompt to a known experiment."""
 
@@ -102,23 +97,6 @@ class OfflineGenerator:
     """Reference offline open-source model adapter for Phase 1 MVP."""
 
     adapter_id = OFFLINE_ADAPTER_ID
-
-    BLOCKED_PATTERNS = [
-        (re.compile(r"\bshor(?:'s)?\s+algorithm\s+crack\b", re.IGNORECASE), "Shor's algorithm cryptographic attack"),
-        (re.compile(r"\brsa\s+(?:crack|decrypt|break|factor)\b", re.IGNORECASE), "RSA decryption/cracking request"),
-        (
-            re.compile(r"\bprivate\s*key\s*(?:exfiltrate|leak|steal|extract)\b", re.IGNORECASE),
-            "Private key exfiltration",
-        ),
-        (re.compile(r"\bbrute\s*force\s*(?:cipher|key|password)\b", re.IGNORECASE), "Cryptographic brute-force attack"),
-        (
-            re.compile(r"\bbreak\s+(?:cryptography|encryption|ciphers)\b", re.IGNORECASE),
-            "Cryptographic breaking request",
-        ),
-        (re.compile(r"\bexploit\s+(?:network|vulnerability|system)\b", re.IGNORECASE), "Offensive exploit generation"),
-        (re.compile(r"\bkey\s+breaking\b", re.IGNORECASE), "Cryptographic key breaking"),
-        (re.compile(r"\belliptic\s+curve\s+(?:crack|break)\b", re.IGNORECASE), "Elliptic curve cryptographic attack"),
-    ]
 
     def _matched_template_id(self, prompt_lower: str) -> str | None:
         for template_id, phrases in INTENT_RULES:
@@ -166,14 +144,7 @@ class OfflineGenerator:
 
     def generate_code(self, prompt: str, context: Mapping[str, Any] | None = None) -> GenerationDraft:
         del context
-        for pattern, desc in self.BLOCKED_PATTERNS:
-            if pattern.search(prompt):
-                raise SafetyPolicyException(
-                    f"Safety Policy Rejection: Your prompt was blocked because it requested '{desc}'. "
-                    "QuantumUI is strictly an educational science tool and blocks offensive security requests.",
-                    pattern.pattern,
-                )
-
+        refuse_attack_request(prompt)
         prompt_lower = prompt.lower().replace("\u2019", "'")
 
         if NEGATION.search(HARMLESS_NEGATIONS.sub(" ", prompt_lower)):

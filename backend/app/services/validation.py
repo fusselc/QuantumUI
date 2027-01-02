@@ -1,7 +1,7 @@
 import ast
-import re
 
 from app.models.schemas import ValidationReport
+from app.services.policy import REFUSAL, find_attack_request
 from app.services.sandbox_policy import (
     ALLOWED_BARE_IMPORTS,
     ALLOWED_FROM_IMPORTS,
@@ -33,17 +33,6 @@ UNAUTHORIZED_MODULES: set[str] = {
     "tempfile",
 }
 
-BLOCKED_CRYPTO_PATTERNS: list[re.Pattern[str]] = [
-    re.compile(r"\bshor(?:'s)?\s+algorithm\s+crack\b", re.IGNORECASE),
-    re.compile(r"\brsa\s+(?:crack|decrypt|break|factor)\b", re.IGNORECASE),
-    re.compile(r"\bprivate\s*key\s*(?:exfiltrate|leak|steal|extract)\b", re.IGNORECASE),
-    re.compile(r"\bbrute\s*force\s*(?:cipher|key|password)\b", re.IGNORECASE),
-    re.compile(r"\bbreak\s+(?:cryptography|encryption|ciphers)\b", re.IGNORECASE),
-    re.compile(r"\bexploit\s+(?:network|vulnerability|system)\b", re.IGNORECASE),
-    re.compile(r"\bkey\s+breaking\b", re.IGNORECASE),
-    re.compile(r"\belliptic\s+curve\s+(?:crack|break)\b", re.IGNORECASE),
-]
-
 
 def _extract_literal_int(node: ast.AST) -> int | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
@@ -73,15 +62,11 @@ class CodeValidator:
         unauthorized_imports: list[str] = []
         blocked_keywords: list[str] = []
 
-        # 1. Check blocked security / offensive patterns in raw text
-        for pattern in BLOCKED_CRYPTO_PATTERNS:
-            match = pattern.search(code_str)
-            if match:
-                blocked_keywords.append(match.group(0))
-                errors.append(
-                    f"Safety Boundary Triggered: Found prohibited cryptographic attack pattern '{match.group(0)}'. "
-                    "QuantumUI is strictly an educational science tool and blocks offensive security requests."
-                )
+        # 1. Comments, strings, and names must not ask for an attack
+        attack = find_attack_request(code_str)
+        if attack is not None:
+            blocked_keywords.append(attack)
+            errors.append(f"Safety Boundary Triggered: {REFUSAL}")
 
         # 2. Syntax check via AST parsing
         syntax_passed = True

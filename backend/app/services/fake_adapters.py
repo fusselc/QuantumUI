@@ -16,7 +16,8 @@ from app.services.adapters import (
     UnknownJobError,
 )
 from app.services.execution import SIMULATOR_ID
-from app.services.generation import SafetyPolicyException, UnrecognizedPromptError
+from app.services.generation import UnrecognizedPromptError
+from app.services.policy import refuse_attack_request
 
 FAKE_GENERATION_ADAPTER_ID = "fake_generator"
 FAKE_EXECUTION_PROVIDER_ID = "fake_simulator"
@@ -31,14 +32,8 @@ class FakeGenerationAdapter:
 
     def generate_code(self, prompt: str, context: Mapping[str, Any] | None = None) -> GenerationDraft:
         del context
+        refuse_attack_request(prompt)
         lowered = prompt.lower()
-        if "shor's algorithm crack" in lowered or "rsa crack" in lowered:
-            raise SafetyPolicyException(
-                "Safety Policy Rejection: Your prompt was blocked because it requested "
-                "'Shor's algorithm cryptographic attack'. QuantumUI is strictly an educational "
-                "science tool and blocks offensive security requests.",
-                "fake-crypto",
-            )
         if "coin flip" not in lowered and "coin-flip" not in lowered and "superposition" not in lowered:
             raise UnrecognizedPromptError(
                 "This offline lab could not match your prompt to a known experiment, so no circuit was saved."
