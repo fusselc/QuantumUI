@@ -60,11 +60,22 @@ SHOT_COUNTS = [
 MEASUREMENT_COUNT = rf"\b{_COUNT} measurements?\b"
 REPEATS = rf"\b(?:measure|flip|toss|run|repeat|sample)\w*\b([^.]*?)\b(?:{_COUNT} times|(\d[\d,]*) ?x|(twice))\b"
 HADAMARD_LAST = r"(?:hadamards?|\bh)(?: gates?)? $"
+_DEVICE = r"(?:hardware|devices?|computers?|machines?|processors?|chips?|qpus?)"
 HARDWARE = (
-    r"\b(?:real|actual|physical)\s+(?:\w+\s+){0,2}"
-    r"(?:hardware|devices?|computers?|machines?|processors?|chips?|qpus?)\b"
-    r"|\bibm\w*|\bqpus?\b|\bquantum hardware\b"
+    rf"\b(?:real|actual|physical) (?:\w+ ){{0,2}}{_DEVICE}\b"
+    rf"|\bibm\w*(?:'s)?(?: quantum)?(?: {_DEVICE})?\b|\bqpus?\b|\bquantum hardware\b"
 )
+# A mention is refused unless it is clearly a question or comparison, and always when it asks to run there.
+_ARTICLE = r"(?: (?:an?|the|some|my))? $"
+RUNS_ON_HARDWARE = (
+    rf"\b(?:on|using|use|via|through){_ARTICLE}"
+    rf"|\b(?:submit|send|connect)\w*\b[^.;:]* to{_ARTICLE}"
+    rf"|\b(?:run|execute|launch)\w*\b[^.;:]* in{_ARTICLE}"
+)
+COMPARES_WITH_HARDWARE = (
+    rf"\b(?:like|in|of|than|affect\w*|imitat\w*|mimic\w*|similar to|compared (?:to|with)){_ARTICLE}"
+)
+
 # "and reduce" can continue a question ("how noise can add errors and reduce entanglement").
 CHANGE = (
     r"(?:^|[,.;:] ?|\b(?:and|then|but|also|please) )"
@@ -120,6 +131,15 @@ def _asks_for_other_shots(text: str, code: str) -> bool:
     return False
 
 
+def _asks_for_hardware(text: str) -> bool:
+    for match in re.finditer(HARDWARE, text):
+        before = text[: match.start()]
+        mentioned = re.search(QUESTION, before) or re.search(COMPARES_WITH_HARDWARE, before)
+        if re.search(RUNS_ON_HARDWARE, before) or not mentioned:
+            return True
+    return False
+
+
 def _asks_for_a_change(text: str) -> bool:
     for match in re.finditer(CHANGE, text):
         continues = match.group().startswith((",", "and ", "but ", "also "))
@@ -164,7 +184,7 @@ def unmet_request(prompt_lower: str, code: str) -> tuple[str, str] | None:
     """Return (reason, hint) for the first request that `code` does not meet, or None."""
     text = re.sub(r"\s+", " ", prompt_lower)
 
-    if re.search(HARDWARE, text):
+    if _asks_for_hardware(text):
         return "This offline lab cannot use real quantum hardware", HARDWARE_HINT
 
     if _asks_for_other_shots(text, code):

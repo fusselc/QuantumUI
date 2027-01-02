@@ -160,6 +160,11 @@ def test_natural_coin_flip_phrasing(prompt):
         ("Use a single run to show superposition", "coin-flipper"),
         ("Entangle two qubits and make two measurements", "quantum-link"),
         ("Bell state with 100% correlation", "quantum-link"),
+        ("Simulate gate noise like a real quantum computer", "noisy-bell-depolarizing"),
+        ("Show how decoherence affects real quantum computers", "decoherence-damping"),
+        ("Show gate noise like IBM quantum hardware", "noisy-bell-depolarizing"),
+        ("Show the decoherence found in real quantum computers", "decoherence-damping"),
+        ("Why do real devices have readout errors?", "readout-error-superposition"),
     ],
 )
 def test_supported_requests_still_work(prompt, template_id):
@@ -215,6 +220,15 @@ def test_supported_requests_still_work(prompt, template_id):
         ("flip a coin 10 times", "Shots box"),
         ("bell state on real IBM hardware", "local simulator"),
         ("bell state on a real quantum computer", "local simulator"),
+        ("run a bell state using IBM", "local simulator"),
+        ("submit a bell state to a real device", "local simulator"),
+        ("real hardware bell state", "local simulator"),
+        ("bell state with a real qpu", "local simulator"),
+        ("Can you run a bell state on real hardware", "local simulator"),
+        ("Show how gate noise looks, then run it on a real quantum computer", "local simulator"),
+        ("run superposition in real hardware", "local simulator"),
+        ("execute a coin flip on IBM quantum hardware", "local simulator"),
+        ("Use a real quantum computer to flip a coin", "local simulator"),
     ],
 )
 def test_refuses_what_the_circuit_will_not_do(prompt, hint):

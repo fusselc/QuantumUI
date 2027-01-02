@@ -66,7 +66,7 @@ Phase 1 exits on a beginner usability test. Running the app on 2027-01-02 showed
 |---|---|---|
 | A gate (X, Y, Z, S, T, SWAP, CZ, Toffoli, RX/RY/RZ, CNOT, Hadamard, P) | The circuit lacks that gate | Editing the code |
 | A shot or repeat count | It is not the default 1024 | The Shots box |
-| Real hardware, a real device, IBM, QPU | Always | Runs stay on the local simulator |
+| Real hardware, a real device, IBM, QPU | Unless it is only a question or comparison | Runs stay on the local simulator |
 | An angle (pi or degrees), a decimal, or a noise percentage | The code lacks that value | Editing the code |
 | Increase, decrease, lower, raise, reduce, replace | The word starts an instruction | Editing the code |
 
@@ -75,6 +75,8 @@ Refusals save nothing, as today.
 Refined while planning: degrees and percentages were added because they were ignored in the same way as pi angles and decimals. Change words count only as instructions, because refusing them everywhere also refused "Show how gate noise can reduce entanglement", which works today.
 
 Refined after the final review: shot counts are also recognised as "a hundred times", "twice", "100 coin flips" and "1000x". Chances such as "70% heads" are compared with the circuit's own outcome, so "probability 0.5" still opens a coin flip. Change words that continue a question ("how noise can add errors and reduce entanglement") are not instructions.
+
+Changed by the maintainer after review: a question or comparison that only mentions real quantum computers ("Show how decoherence affects real quantum computers") is answered with the matching simulation. Anything that asks to run on real hardware is still refused.
 
 **Known limit:** this is keyword matching. "Bell state with another Hadamard" still returns a plain Bell state, because the circuit does contain a Hadamard. The "Matched:" label and the circuit table remain the user's check.
 

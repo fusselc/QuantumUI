@@ -25,7 +25,7 @@ All notable changes to QuantumUI are documented in this file. The format is base
 - Explanations now describe the code that is on screen. Edited circuits no longer get the original circuit's explanation, and no explanation claims that a run "confirms" an effect (`DEC-012`).
 - Results from before an edit are marked as old, the status badge returns to Draft, and the notebook download waits until the edit is validated or run.
 - Every suggestion chip now opens a different working experiment. Before, 13 of the 22 chips were refused and 5 opened a circuit without the change they described.
-- Prompts are refused, with a pointer to the right control, when the matched circuit would ignore part of them: a gate, angle, or value it does not use, a shot count other than 1024, an instruction to change a circuit, or real hardware.
+- Prompts are refused, with a pointer to the right control, when the matched circuit would ignore part of them: a gate, angle, or value it does not use, a shot count other than 1024, an instruction to change a circuit, or a request to run on real hardware.
 - Opening the page no longer saves an experiment, and it now says when the local server cannot be reached (`DEC-012`).
 - The code editor can be emptied, is locked while a request is in progress (template cards too, so a late response cannot replace newer work), and shows "Edited by You" only while the code differs from the original. Running the original code again no longer brings a previous edit back.
 - The validation result is hidden while an edit is unchecked, so a "passed" message never sits beside code that was not checked.
