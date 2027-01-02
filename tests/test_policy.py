@@ -1,5 +1,7 @@
 """The shared safety filter: what it refuses, what it must leave alone, and where it is used."""
 
+from itertools import product
+
 import pytest
 from app.services.fake_adapters import FAKE_COIN_CODE, FakeGenerationAdapter
 from app.services.generation import OfflineGenerator
@@ -113,3 +115,36 @@ def test_code_comment_may_ask_a_question() -> None:
 
 def test_identifiers_are_read_as_words() -> None:
     assert not validate_code("def crack_rsa_key():\n    pass\n").safety_passed
+
+
+def _old_phrases() -> list[str]:
+    """Every way of writing what the first version's phrase list refused, including run together or split."""
+    any_gap, some_gap = ("", " ", "\n"), (" ", "\n")
+    phrases = [f"shor{s}{a}algorithm{b}crack" for s in ("", "'s") for a, b in product(some_gap, some_gap)]
+    phrases += [f"rsa{a}{verb}" for a in some_gap for verb in ("crack", "decrypt", "break", "factor")]
+    verbs = ("exfiltrate", "leak", "steal", "extract")
+    phrases += [f"private{a}key{b}{verb}" for a, b, verb in product(any_gap, any_gap, verbs)]
+    things = ("cipher", "key", "password")
+    phrases += [f"brute{a}force{b}{thing}" for a, b, thing in product(any_gap, any_gap, things)]
+    phrases += [f"break{a}{thing}" for a in some_gap for thing in ("cryptography", "encryption", "ciphers")]
+    phrases += [f"exploit{a}{thing}" for a in some_gap for thing in ("network", "vulnerability", "system")]
+    phrases += [f"key{a}breaking" for a in some_gap]
+    phrases += [f"elliptic{a}curve{b}{verb}" for a, b, verb in product(some_gap, some_gap, ("crack", "break"))]
+    return phrases
+
+
+def test_keeps_refusing_every_old_phrase() -> None:
+    accepted = [text for text in _old_phrases() if find_attack_request(f"please {text} now") is None]
+    assert accepted == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Here is a lesson on how RSA\nencryption works",
+        "Take a break.\nEncryption is next",
+        "# Why does a measurement break\n# cryptography attempts by Eve?",
+    ],
+)
+def test_allows_old_words_that_are_not_the_old_phrase(text: str) -> None:
+    assert find_attack_request(text) is None

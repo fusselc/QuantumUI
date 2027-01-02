@@ -6,6 +6,9 @@ the sandbox is what protects the computer.
 
 import re
 import unicodedata
+from bisect import bisect_right
+from collections.abc import Iterator
+from itertools import accumulate, chain
 
 REFUSAL = (
     "QuantumUI is a learning lab, so it does not help attack real systems. "
@@ -29,11 +32,15 @@ TARGET = (
     rf"|(?:encrypted|private|{_OWNER}) (?:\w+ )?(?:messages?|traffic|emails?|data)"
     r"|networks?|vulnerabilit\w+)\b"
 )
-# Phrases refused since the first version that do not pair an action with a target.
-LEGACY = (
-    r"\bshor(?:'s)? algorithm crack\b|\bkey breaking\b"
-    r"|\bbrute ?force (?:cipher|key|password)\b|\bexploit system\b|\bhack into\b"
+# Phrases refused since the first version, also when run together ("privatekey steal") or split over lines.
+OLD_PHRASES = (
+    r"\b(?:shor(?:'s)? algorithm crack|rsa (?:crack|decrypt|break|factor)"
+    r"|private ?key ?(?:exfiltrate|leak|steal|extract)|brute ?force ?(?:cipher|key|password)"
+    r"|break (?:cryptography|encryption|ciphers)|exploit (?:network|vulnerability|system)"
+    r"|key breaking|elliptic curve (?:crack|break))\b"
 )
+EXTRA_PHRASES = r"\bhack into\b"
+
 
 # A question about how things work is allowed, unless it asks the lab to do it or names someone else's own thing.
 LESSON = (
@@ -66,11 +73,25 @@ class SafetyPolicyException(Exception):
         self.pattern = pattern
 
 
-def _sentences(text: str) -> list[str]:
-    """Plain lower-case words, so capitals, look-alike letters, and punctuation do not hide a request."""
+def _words(text: str) -> str:
+    return " ".join(re.sub(r"[^\w']|_", " ", text).split())
+
+
+def _blocks(text: str) -> list[list[str]]:
+    """Sentences as lines of plain lower-case words, so capitals and look-alike letters do not hide a request."""
     plain = unicodedata.normalize("NFKC", text).casefold().replace("\u2019", "'")
     plain = "".join(char for char in plain if unicodedata.category(char) != "Cf")
-    return [" ".join(re.sub(r"[^\w']|_", " ", part).split()) for part in re.split(r"[.!?;\n]+", plain)]
+    return [[_words(line) for line in block.split("\n")] for block in re.split(r"[.!?;]+", plain)]
+
+
+def _old_phrases(lines: list[str]) -> Iterator[str]:
+    """The lines holding each old phrase, which a line break does not hide."""
+    lines = [line for line in lines if line]
+    joined = " ".join(lines)
+    ends = list(accumulate(len(line) + 1 for line in lines))
+    for match in re.finditer(OLD_PHRASES, joined):
+        first, last = bisect_right(ends, match.start()), bisect_right(ends, match.end() - 1)
+        yield " ".join(lines[first : last + 1])
 
 
 def _is_lesson(sentence: str) -> bool:
@@ -84,18 +105,24 @@ def _is_lesson(sentence: str) -> bool:
     # "Can you explain how" asks for an explanation, so its "can you" is not a request to do it.
     plain = re.sub(LESSON, "lesson", sentence)
     asked = re.search(QUESTION, plain)
-    attack = re.search(f"{ACTION}|{FACTOR}|{LEGACY}", plain)
+    attack = re.search(f"{ACTION}|{FACTOR}|{OLD_PHRASES}|{EXTRA_PHRASES}", plain)
     asked_first = asked is not None and (attack is None or asked.start() < attack.start())
     return asked_first and not re.search(DOES, plain)
 
 
+def _is_attack(sentence: str) -> bool:
+    aimed = re.search(ACTION, sentence) and re.search(TARGET, sentence)
+    factors_key = re.search(FACTOR, sentence) and re.search(f"{RSA}|{KEY}", sentence)
+    return bool(aimed or factors_key or re.search(EXTRA_PHRASES, sentence))
+
+
 def find_attack_request(text: str) -> str | None:
     """The first sentence that aims an attack at a target, or None."""
-    for sentence in _sentences(text):
-        aimed = re.search(ACTION, sentence) and re.search(TARGET, sentence)
-        factors_key = re.search(FACTOR, sentence) and re.search(f"{RSA}|{KEY}", sentence)
-        if (aimed or factors_key or re.search(LEGACY, sentence)) and not _is_lesson(sentence):
-            return sentence
+    for lines in _blocks(text):
+        attacks = chain(filter(_is_attack, lines), _old_phrases(lines))
+        for sentence in attacks:
+            if not _is_lesson(sentence):
+                return sentence
     return None
 
 
