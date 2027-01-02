@@ -13,7 +13,7 @@
   "dependencies": {
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "lucide-react": "^0.428.0"
+    "lucide-react": "^1.85.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
