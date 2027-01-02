@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { BarChart3, BookOpen, Clock, Activity, Waves, CheckCircle2 } from 'lucide-react';
-import { ExecutionResult, ExplanationByLevel } from '../types';
+import React from 'react';
+import { BarChart3, Clock, Activity, Waves, CheckCircle2 } from 'lucide-react';
+import { ExecutionResult, ExplanationByLevel, ExplanationLevel } from '../types';
+import { ExplanationPanel } from './ExplanationPanel';
 
 interface ResultPanelProps {
   result?: ExecutionResult;
@@ -8,39 +9,9 @@ interface ResultPanelProps {
   /** The code has changed since this result was produced. */
   isStale?: boolean;
   headingRef?: React.Ref<HTMLHeadingElement>;
+  explanationLevel?: ExplanationLevel;
+  onExplanationLevelChange?: (level: ExplanationLevel) => void;
 }
-
-const Explanation: React.FC<{ title: string; explanation: ExplanationByLevel }> = ({ title, explanation }) => {
-  const [level, setLevel] = useState<'beginner' | 'intermediate' | 'technical'>('beginner');
-
-  return (
-    <div className="explanation">
-      <div className="row row-spread">
-        <h3 className="panel-title">
-          <BookOpen className="icon icon-accent" aria-hidden="true" />
-          {title}
-        </h3>
-        <div className="level-switch">
-          {(['beginner', 'intermediate', 'technical'] as const).map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              aria-pressed={level === lvl}
-              onClick={() => setLevel(lvl)}
-              className={`level-option ${level === lvl ? 'level-option-active' : ''}`}
-            >
-              {lvl}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="well">
-        {explanation[level]}
-      </div>
-    </div>
-  );
-};
 
 const Measurements: React.FC<{ result: ExecutionResult }> = ({ result }) => {
   const rawCounts = result.raw_result ?? {};
@@ -142,7 +113,9 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
   result,
   explanation,
   isStale = false,
-  headingRef
+  headingRef,
+  explanationLevel,
+  onExplanationLevelChange
 }) => {
   const hasCounts = Boolean(result?.raw_result);
   const failure = !isStale && result?.status === 'Failed' ? result.error_message : undefined;
@@ -164,8 +137,13 @@ export const ResultPanel: React.FC<ResultPanelProps> = ({
 
       {result && hasCounts && <Measurements result={result} />}
 
-      {!failure && explanation && (
-        <Explanation title={hasCounts ? 'What this means' : 'What to expect'} explanation={explanation} />
+      {hasCounts && !failure && explanation && (
+        <ExplanationPanel
+          title="What this means"
+          explanation={explanation}
+          initialLevel={explanationLevel}
+          onLevelChange={onExplanationLevelChange}
+        />
       )}
 
       {!hasCounts && !failure && (

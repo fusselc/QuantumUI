@@ -4,7 +4,8 @@ import {
   Activity,
   Template,
   ExecutionStatus,
-  ExperimentRecord
+  ExperimentRecord,
+  ExplanationLevel
 } from './types';
 import { StatusBadge } from './components/StatusBadge';
 import { PromptBox } from './components/PromptBox';
@@ -13,6 +14,8 @@ import { CircuitVisualizer } from './components/CircuitVisualizer';
 import { CodePanel } from './components/CodePanel';
 import { CodeDiffPanel } from './components/CodeDiffPanel';
 import { ExecutionControlBar } from './components/ExecutionControlBar';
+import { ExplanationPanel } from './components/ExplanationPanel';
+import { WelcomePanel } from './components/WelcomePanel';
 import { ResultPanel } from './components/ResultPanel';
 import { ResultComparisonPanel, ComparisonRunOption } from './components/ResultComparisonPanel';
 import { SharingPanel } from './components/SharingPanel';
@@ -113,6 +116,7 @@ export const App: React.FC = () => {
   const [openedFromPrompt, setOpenedFromPrompt] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const templatesToggleRef = useRef<HTMLButtonElement>(null);
+  const [explanationLevel, setExplanationLevel] = useState<ExplanationLevel>('beginner');
   const [activity, setActivity] = useState<Activity>('idle');
   const loading = activity !== 'idle';
   const circuitHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -267,6 +271,9 @@ export const App: React.FC = () => {
   const showsOldCounts = staleResult && Boolean(experiment?.execution_result.raw_result);
   const explanation = uncheckedEdit || showsOldCounts ? undefined : experiment?.explanation_by_level;
 
+  const runFailed = !staleResult && experiment?.execution_result.status === 'Failed';
+  const expectation = experiment?.execution_result.raw_result || runFailed ? undefined : explanation;
+
   const emptyMessage =
     templates.length > 0
       ? 'Choose a template or describe an experiment to begin.'
@@ -313,6 +320,8 @@ export const App: React.FC = () => {
           <button type="button" onClick={() => setErrorMessage(null)} aria-label="Dismiss error" className="button button-quiet">✕</button>
         </div>
       )}
+
+      {!experiment && <WelcomePanel canStart={templates.length > 0} />}
 
       {/* Main Workspace (12-Column Responsive Grid) */}
       <main className="workspace">
@@ -368,24 +377,16 @@ export const App: React.FC = () => {
             headingRef={circuitHeadingRef}
           />
 
-          {experiment && (
-            <CodePanel
-              code={editorCode}
-              isUserEdited={editorCode !== experiment.generated_code}
-              onCodeChange={handleCodeChange}
-              onValidate={handleValidateCode}
-              validationReport={experiment.validation_report}
-              activity={activity}
-              hasUncheckedEdit={uncheckedEdit}
-            />
-          )}
-
-          {experiment && (
-            <CodeDiffPanel
-              key={experiment.experiment_id}
-              versions={experiment.code_version_history}
-              currentCode={editorCode}
-            />
+          {expectation && (
+            <div className="panel">
+              <ExplanationPanel
+                key={experiment?.experiment_id}
+                title="What to expect"
+                explanation={expectation}
+                initialLevel={explanationLevel}
+                onLevelChange={setExplanationLevel}
+              />
+            </div>
           )}
 
           {experiment && (
@@ -404,6 +405,28 @@ export const App: React.FC = () => {
               explanation={explanation}
               isStale={staleResult}
               headingRef={resultsHeadingRef}
+              explanationLevel={explanationLevel}
+              onExplanationLevelChange={setExplanationLevel}
+            />
+          )}
+
+          {experiment && (
+            <CodePanel
+              code={editorCode}
+              isUserEdited={editorCode !== experiment.generated_code}
+              onCodeChange={handleCodeChange}
+              onValidate={handleValidateCode}
+              validationReport={experiment.validation_report}
+              activity={activity}
+              hasUncheckedEdit={uncheckedEdit}
+            />
+          )}
+
+          {experiment && (
+            <CodeDiffPanel
+              key={experiment.experiment_id}
+              versions={experiment.code_version_history}
+              currentCode={editorCode}
             />
           )}
 

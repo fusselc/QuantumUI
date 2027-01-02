@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ExplanationPanel } from '../ExplanationPanel';
 import { ResultPanel } from '../ResultPanel';
 import { ResultComparisonPanel, ComparisonRunOption } from '../ResultComparisonPanel';
 import { ExecutionResult, ExplanationByLevel } from '../../types';
@@ -140,9 +141,9 @@ describe('ResultPanel before, after and since a run', () => {
     timestamps: {},
   };
 
-  it('shows what to expect before a run, at each level', async () => {
+  it('explains at each level', async () => {
     const user = userEvent.setup();
-    const { container } = render(<ResultPanel explanation={sampleExplanation} />);
+    const { container } = render(<ExplanationPanel title="What to expect" explanation={sampleExplanation} />);
 
     expect(screen.getByText('What to expect')).toBeInTheDocument();
     expect(screen.getByText(sampleExplanation.beginner)).toBeInTheDocument();
@@ -180,7 +181,6 @@ describe('ResultPanel before, after and since a run', () => {
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByText(staleNotice)).not.toBeInTheDocument();
-    expect(screen.getByText('What to expect')).toBeInTheDocument();
   });
 });
 

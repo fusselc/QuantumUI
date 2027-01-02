@@ -1,5 +1,7 @@
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
 
+export type ExplanationLevel = 'beginner' | 'intermediate' | 'technical';
+
 /** What the page is waiting for. */
 export type Activity = 'idle' | 'opening' | 'generating' | 'validating' | 'running';
 

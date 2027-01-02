@@ -454,3 +454,66 @@ describe('Progress and focus', () => {
     await badge('Complete');
   });
 });
+
+/** Checks that elements appear in this order on the page. */
+function expectInOrder(...elements: HTMLElement[]) {
+  for (let i = 1; i < elements.length; i += 1) {
+    expect(elements[i - 1].compareDocumentPosition(elements[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+}
+
+describe('Page order', () => {
+  const heading = (name: string) => screen.getByRole('heading', { name });
+
+  it('welcomes a new visitor until an experiment is open', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    expect(heading('Welcome to QuantumUI')).toBeInTheDocument();
+
+    vi.mocked(api.createExperiment).mockRejectedValueOnce(new Error('could not match your prompt'));
+    await generateFromPrompt(user);
+    await screen.findByRole('alert');
+    expect(heading('Welcome to QuantumUI')).toBeInTheDocument();
+
+    await openTemplate(user);
+    expect(screen.queryByRole('heading', { name: 'Welcome to QuantumUI' })).not.toBeInTheDocument();
+  });
+
+  it('puts what to expect and Run between the circuit and the results', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+
+    expectInOrder(
+      heading('Circuit'),
+      heading('What to expect'),
+      screen.getByRole('button', { name: /run on local simulator/i }),
+      heading('Results')
+    );
+  });
+
+  it('explains the result under it after a run', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    vi.spyOn(api, 'executeExperiment').mockResolvedValue(makeCompleteRecord('quantum-link'));
+
+    await user.click(screen.getByRole('button', { name: /run on local simulator/i }));
+
+    expectInOrder(heading('Results'), await screen.findByRole('heading', { name: 'What this means' }));
+    expect(screen.queryByRole('heading', { name: 'What to expect' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the chosen explanation level after a run', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    vi.spyOn(api, 'executeExperiment').mockResolvedValue(makeCompleteRecord('quantum-link'));
+    await user.click(screen.getByRole('button', { name: 'technical' }));
+
+    await user.click(screen.getByRole('button', { name: /run on local simulator/i }));
+
+    await screen.findByRole('heading', { name: 'What this means' });
+    expect(screen.getByText('Written for experts.')).toBeInTheDocument();
+  });
+});
