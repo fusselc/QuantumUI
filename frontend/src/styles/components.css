@@ -95,6 +95,12 @@ html {
 }
 
 @media (min-width: 768px) {
+  .welcome {
+    width: calc(100% - 2 * var(--space-6));
+    max-width: calc(80rem - 2 * var(--space-6));
+    margin-top: var(--space-6);
+  }
+
   .workspace {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     gap: var(--space-6);

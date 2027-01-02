@@ -176,9 +176,13 @@ export const App: React.FC = () => {
   // Wait for the new content to render, then take keyboard and screen reader users to it.
   useEffect(() => {
     if (activity !== 'idle') return;
-    const heading = { circuit: circuitHeadingRef, results: resultsHeadingRef };
-    if (focusWhenIdle.current) heading[focusWhenIdle.current].current?.focus();
+    const target = focusWhenIdle.current;
     focusWhenIdle.current = null;
+    if (!target) return;
+    const heading = (target === 'circuit' ? circuitHeadingRef : resultsHeadingRef).current;
+    heading?.focus({ preventScroll: true });
+    // Show the whole panel, not only its heading. Results start at the top, so the counts fit under them.
+    heading?.closest('.panel')?.scrollIntoView({ block: target === 'results' ? 'start' : 'nearest' });
   }, [activity]);
 
   const handleGeneratePrompt = async (prompt: string) => {
