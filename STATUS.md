@@ -43,7 +43,7 @@ QuantumUI/
 │   │   ├── models/schemas.py       # Pydantic schemas
 │   │   ├── models/json_schema.py   # Canonical ExperimentRecord 1.1.0 JSON Schema export
 │   │   ├── models/experiment_record.v1.1.0.schema.json  # Committed ExperimentRecord JSON Schema
-│   │   └── services/               # validation, generation, execution, adapters, registry, aer_provider, fake_adapters, circuit_metadata, container_runner, sandbox_policy, sandbox_runner, sandbox_worker, sandbox_contract, noise_serialization, explanation, store, schema_migrate, export, templates
+│   │   └── services/               # validation, generation, prompt_fit, execution, adapters, registry, aer_provider, fake_adapters, circuit_metadata, container_runner, sandbox_policy, sandbox_runner, sandbox_worker, sandbox_contract, noise_serialization, explanation, store, schema_migrate, export, templates
 │   └── sandbox/                    # Option C disposable Linux worker image (Dockerfile, requirements.txt, entrypoint.py) & host-managed AF_UNIX broker (broker.py)
 ├── frontend/src/
 │   ├── api/client.ts               # Typed API client
@@ -84,7 +84,7 @@ Latest recorded main verification: [Dec. 24 CI run](https://github.com/fusselc/Q
 7. ~~**U5 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.~~ *(Completed)*
 8. **U6 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
 9. **U7 (`feature/orchestration-flow`):** Add `ExperimentOrchestrator` enforcing explicit approval and no-implicit-escalation boundaries, and align `/v1/` endpoints. Synthetic local `X-RateLimit-*` placeholder headers have already been removed; remaining U7 work is orchestration and approval.
-10. **U8 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol (`<=10 min` exit evidence). *Partly done: token-based CSS, two-column layout, small-screen template toggle, and results and explanations that follow the code on screen (`DEC-012`). Still open: first-experiment flow alignment, keyboard-only tests, and the usability protocol.*
+10. **U8 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol (`<=10 min` exit evidence). *Partly done: token-based CSS, two-column layout, small-screen template toggle, and results and explanations that follow the code on screen (`DEC-012`), and suggestion chips that all lead to a working experiment. Still open: first-experiment flow alignment, keyboard-only tests, and the usability protocol.*
 
 ### Early Phase 2 Features Already In Tree
 - Noise-oriented local Aer templates (`NoiseModel` execution, telemetry, and 3-level explanations)

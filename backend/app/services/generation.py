@@ -5,6 +5,7 @@ from typing import Any
 from app.models.schemas import ExplanationByLevel
 from app.services.adapters import AdapterHealth, AdapterUnavailableError, GenerationDraft
 from app.services.execution import CircuitBuildError, describe_circuit_view_code
+from app.services.prompt_fit import NUMBER_WORDS, unmet_request
 from app.services.sandbox_contract import SandboxCircuitView
 from app.services.templates import TEMPLATES_CATALOG, list_templates
 
@@ -37,19 +38,6 @@ INTENT_RULES = [
     ),
 ]
 
-NUMBER_WORDS = {
-    "single": 1,
-    "one": 1,
-    "two": 2,
-    "three": 3,
-    "four": 4,
-    "five": 5,
-    "six": 6,
-    "seven": 7,
-    "eight": 8,
-    "nine": 9,
-    "ten": 10,
-}
 _NUMBER = r"\d+|" + "|".join(NUMBER_WORDS)
 QUBIT_COUNT = re.compile(rf"\b({_NUMBER})[\s-]+(?:(?:entangled|separate|physical|logical)\s+)?qubits?\b")
 GHZ_SIZE = re.compile(r"\bghz[\s-]?(\d+)\b")
@@ -144,10 +132,10 @@ class OfflineGenerator:
         found = QUBIT_COUNT.findall(text) + GHZ_SIZE.findall(text)
         return {NUMBER_WORDS[value] if value in NUMBER_WORDS else int(value) for value in found}
 
-    def _refusal(self, reason: str) -> UnrecognizedPromptError:
+    def _refusal(self, reason: str, hint: str = "") -> UnrecognizedPromptError:
         names = ", ".join(template.name for template in list_templates())
         return UnrecognizedPromptError(
-            f"{reason}, so no circuit was saved. Choose one of these templates: {names}. "
+            f"{reason}, so no circuit was saved. {hint}{' ' if hint else ''}Choose one of these templates: {names}. "
             "You can also ask for a 3-qubit GHZ state."
         )
 
@@ -165,6 +153,9 @@ class OfflineGenerator:
             raise self._refusal(
                 "Your prompt mentions noise, but this offline lab has no noisy version of that experiment"
             )
+        unmet = unmet_request(prompt_lower, code)
+        if unmet:
+            raise self._refusal(*unmet)
 
     def _describe_with_view(self, code: str, fallback: str) -> tuple[str, SandboxCircuitView | None]:
         try:
