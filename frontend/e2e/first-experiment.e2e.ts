@@ -158,3 +158,38 @@ test('reads and closes a definition with Escape', async ({ page }) => {
   await expect(page.getByText(/^A combination of 0 and 1/)).toBeHidden();
   await expect(page.getByRole('button', { name: 'superposition', exact: true })).toBeFocused();
 });
+
+/** Whether the element is on screen and not hidden under anything. */
+const uncovered = (element: Element) => {
+  const box = element.getBoundingClientRect();
+  const top = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 22));
+  return element.contains(top);
+};
+
+test('shows why a run failed without hiding the button that failed', async ({ page }) => {
+  await openTemplate(page, /^The Quantum Coin Flipper/);
+  await page.route('**/execute', (route) => route.abort());
+  await tabTo(page, /^See and edit the code$/);
+  await page.keyboard.press('Enter');
+
+  for (const [tabs, button] of [['Shift+Tab', 'Run on local simulator'], ['Tab', 'Run this code']] as const) {
+    await tabTo(page, new RegExp(`^${button}$`), 60, tabs);
+    // The worst case: the button is at the very bottom, where the error appears.
+    await page.getByRole('button', { name: button, exact: true }).evaluate((element) => element.scrollIntoView({ block: 'end' }));
+    await page.keyboard.press('Enter');
+    const alert = page.getByRole('alert');
+    await expect(alert).toContainText('QuantumUI could not reach its local server.');
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    const focusedButton = page.getByRole('button', { name: button, exact: true });
+    await expect(focusedButton).toBeFocused();
+    await expect.poll(() => focusedButton.evaluate(uncovered)).toBe(true);
+  }
+});
+
+test('keeps focus visible on a screen 320 pixels wide', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openTemplate(page, /^The Quantum Link/);
+  await run(page);
+  await expect.poll(() => heading(page, 'Results').evaluate(uncovered)).toBe(true);
+  await tabTo(page, /^Describe your quantum experiment/, 60, 'Shift+Tab');
+});

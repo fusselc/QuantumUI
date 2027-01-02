@@ -86,3 +86,18 @@ describe('Definition beside the Shots box', () => {
     expect(screen.queryByText(/^How many times/)).not.toBeInTheDocument();
   });
 });
+
+describe('The noise definition', () => {
+  it('does not claim noise was added when an ideal run says there was none', async () => {
+    const user = userEvent.setup();
+    const ideal = 'This was an ideal simulation, so the counts include no hardware noise.';
+    render(<ExplanationPanel title="What this means" explanation={{ ...explanation, beginner: ideal }} />);
+
+    await user.click(term('noise'));
+
+    expect(screen.getByText(/^Unwanted errors that change results/)).toHaveTextContent(
+      'A simulator can leave it out, or add it on purpose to show its effect.'
+    );
+    expect(screen.queryByText(/here, the simulator adds it/i)).not.toBeInTheDocument();
+  });
+});

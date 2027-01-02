@@ -45,7 +45,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   {
     name: 'Noise',
     pattern: 'noise',
-    definition: 'Unwanted changes to qubits. Real quantum computers have it. Here, the simulator adds it on purpose.',
+    definition: 'Unwanted errors that change results. Real quantum computers have it. A simulator can leave it out, or add it on purpose to show its effect.',
   },
   {
     name: 'NoiseModel',

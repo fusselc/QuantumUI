@@ -25,6 +25,10 @@ import { currentCode, hasUncheckedEdit, resultIsStale } from './utils/experiment
 import { Atom, Shield, AlertCircle } from 'lucide-react';
 
 function getErrorMessage(err: unknown): string {
+  // fetch throws a TypeError when no answer came back, with a message such as "Failed to fetch".
+  if (err instanceof TypeError) {
+    return 'QuantumUI could not reach its local server. Check that the backend is running, then try again.';
+  }
   if (err && typeof err === 'object' && 'detail' in err && typeof err.detail === 'string' && err.detail) {
     return err.detail;
   }
@@ -185,6 +189,15 @@ export const App: React.FC = () => {
     heading?.closest('.panel')?.scrollIntoView({ block: target === 'results' ? 'start' : 'nearest' });
   }, [activity]);
 
+  // The error is pinned to the bottom of the screen. Keep the control that failed clear of it.
+  useEffect(() => {
+    const alert = document.querySelector('.app-error');
+    const focused = document.activeElement;
+    if (!errorMessage || !alert || !focused || focused === document.body) return;
+    const hidden = focused.getBoundingClientRect().bottom - alert.getBoundingClientRect().top;
+    if (hidden > 0) window.scrollBy(0, hidden + 8);
+  }, [errorMessage]);
+
   const handleGeneratePrompt = async (prompt: string) => {
     if (!prompt.trim()) return;
     setPromptText(prompt);
@@ -228,6 +241,7 @@ export const App: React.FC = () => {
   const handleValidateCode = async () => {
     if (!experiment) return;
     const codeToValidate = currentCode(experiment);
+    setErrorMessage(null);
     setActivity('validating');
     try {
       const updated = await api.validateCode(experiment.experiment_id, codeToValidate);

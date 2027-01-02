@@ -711,3 +711,34 @@ describe('Try changing something', () => {
     expect(screen.getByLabelText(/^shots/i)).toHaveFocus();
   });
 });
+
+describe('Error messages', () => {
+  const unreachable = 'QuantumUI could not reach its local server. Check that the backend is running, then try again.';
+
+  it('says in plain English that a run could not reach the server', async () => {
+    vi.spyOn(api, 'executeExperiment').mockRejectedValue(new TypeError('Failed to fetch'));
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+
+    await user.click(screen.getByRole('button', { name: 'Run on local simulator' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(unreachable);
+    expect(screen.queryByText(/failed to fetch/i)).not.toBeInTheDocument();
+  });
+
+  it('removes an old error once the code is checked', async () => {
+    vi.spyOn(api, 'executeExperiment').mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.spyOn(api, 'validateCode').mockResolvedValue(makeRecord('quantum-link'));
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    const editor = await openTemplate(user);
+    await user.click(screen.getByRole('button', { name: 'Run on local simulator' }));
+    await screen.findByRole('alert');
+
+    await user.type(editor, ' # note');
+    await user.click(screen.getByRole('button', { name: /validate/i }));
+
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+});

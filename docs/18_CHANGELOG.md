@@ -27,6 +27,9 @@ All notable changes to QuantumUI are documented in this file. The format is base
 - `docs/22_USABILITY_TEST.md`, a script for testing the first experiment with beginners.
 
 ### Fixed
+- Errors stay on screen wherever the person is on the page, and a server that cannot be reached is explained in plain English instead of "Failed to fetch".
+- The definition of "noise" no longer says the simulator added noise after an ideal run.
+- On screens narrower than about 416px the header scrolls with the page, so it cannot hide the control that has focus.
 - Run now sits beside the circuit instead of below the code, which is closed under "See and edit the code" (`DEC-013`).
 - Keyboard focus is no longer lost when a request starts. It moves to the circuit when an experiment opens, and to the results when a run finishes.
 - The status badge says "Running (Simulator)" and "Validating" while those happen, and progress text names the action in progress.
