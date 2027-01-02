@@ -170,6 +170,8 @@ Context: Prompts and code had separate copies of a narrow phrase list. "Hack a b
 Decision:
 - `services/policy.py` holds the only list. A sentence is refused when it aims an action at a target. Questions, explanations, denials, and lessons about Alice, Bob, and Eve are allowed, unless they ask the lab to do it or name someone else's property.
 - Phrases refused by the first version are still refused as requests, including when run together or split over lines. Questions and lessons that contain them are now allowed.
+- Dividing a lesson ("break the RSA lesson into parts") and reporting what has happened ("RSA has not been broken") are not requests. Only those words are set aside, so an attack beside them is still refused.
+- Negative words about the learner or the explanation ("I don't understand", "no math") no longer stop a request. Negative words about the circuit ("without entanglement") still do. `tests/test_learner_prompts.py` holds both kinds.
 - Validate builds the circuit in the sandbox and reports a failed build or a missing measurement. After a failed run, the report is no longer marked valid.
 - "Validation Passed" promises only that no problems were found, not that the run will work. If the same code failed when it ran, the page says so.
 - Requests are limited to 2,000 characters for prompts and 20,000 for code. Saved experiments are not limited.

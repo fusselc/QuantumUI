@@ -27,6 +27,7 @@ All notable changes to QuantumUI are documented in this file. The format is base
 - `docs/22_USABILITY_TEST.md`, a script for testing the first experiment with beginners.
 
 ### Fixed
+- Honest prompts are no longer refused for wording such as "break the cryptography unit into lessons", "has RSA been broken?", "I don't understand entanglement, show me a Bell state", or "no math" (`DEC-014`).
 - Validate now reports circuits that cannot be built or have no measurement, instead of "passed". A failed run no longer leaves a "passed" check beside it (`DEC-014`).
 - Errors stay on screen wherever the person is on the page, and a server that cannot be reached is explained in plain English instead of "Failed to fetch".
 - The definition of "noise" no longer says the simulator added noise after an ideal run.

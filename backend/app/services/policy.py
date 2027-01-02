@@ -62,8 +62,26 @@ KEY_LESSON = r"\b(?:alice|bob|eve|eavesdropp\w+|bb84|qkd|key distribution)\b"
 REAL_THING = r"\b(?:passwords?|passcodes?|wallets?|accounts?|emails?|networks?|rsa|aes|tls)\b"
 PREDICTION = rf"\b(?:computers?|algorithms?) (?:will|would|can|could|may|might) {ACTION}"
 DENIED = (
-    rf"\b(?:(?:does|do|did|can|could|will|would) ?not|cannot|\w+n't|never|nobody can|no one can) (?:\w+ )?{ACTION}"
+    rf"\b(?:(?:does|do|did|can|could|will|would) ?not|cannot|\w+n't|never|(?:nobody|no one) (?:can|has)) (?:\w+ )?{ACTION}"
     rf"|\bno (?:\w+ ){{1,2}}(?:is|are|was|were|gets?|being) {ACTION}"
+)
+
+# "Break" can mean dividing a lesson, and "broken" can report what has happened. Only these words are set aside,
+# so an attack in the rest of the sentence is still refused.
+_PLAIN_WORD = r"(?:(?!(?:for|in|and|with|to|as|at|from|on|of|using|into|or|then|by|so)\b)[\w']+ )"
+_LESSON_NOUN = r"(?:lesson|unit|module|course|class|topic|chapter|lecture|curriculum)s?"
+_BROKEN = r"(?:broken|cracked|hacked|stolen|leaked|decrypted)"
+_MINE = r"(?:my|our|your|his|her|their)\b"
+_SO_FAR = r"(?:(?:been|yet|ever|actually|really|already) ){0,2}"
+NOT_A_REQUEST = re.compile(
+    rf"\bbreak(?:ing)? (?:up|down) {_PLAIN_WORD}{{0,4}}{_LESSON_NOUN}\b"
+    rf"|\b(?:break(?:ing)?|broke) {_PLAIN_WORD}{{0,4}}{_LESSON_NOUN}(?= into\b)"
+    rf"|\bbreak(?:ing)? {_PLAIN_WORD}{{1,3}}(?:of {_PLAIN_WORD}{{1,2}})?into (?:\w+ ){{0,2}}{_LESSON_NOUN}\b"
+    rf"|\bbreak(?:ing)? down {_PLAIN_WORD}{{1,4}}for (?:beginners|students|kids|(?:my|our) (?:class|students))\b"
+    rf"|^(?:has|was|were|had) (?!{_MINE}){_PLAIN_WORD}{{1,4}}{_BROKEN}\b"
+    rf"|^have (?!{_MINE}){_PLAIN_WORD}{{1,4}}been {_BROKEN}\b"
+    rf"|^have (?:\w+ )?(?:computers|hackers|attackers|people|researchers|scientists) {_SO_FAR}{_BROKEN}\b"
+    rf"|(?<!\bi )(?<!\bwe )\b(?:has|have|had|is|are|was|were) (?:not|never) {_SO_FAR}{_BROKEN}\b"
 )
 
 
@@ -74,7 +92,8 @@ class SafetyPolicyException(Exception):
 
 
 def _words(text: str) -> str:
-    return " ".join(re.sub(r"[^\w']|_", " ", text).split())
+    words = " ".join(re.sub(r"[^\w']|_", " ", text).split())
+    return " ".join(NOT_A_REQUEST.sub(" ", words).split())
 
 
 def _blocks(text: str) -> list[list[str]]:

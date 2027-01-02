@@ -51,6 +51,21 @@ HARMLESS_NEGATIONS = re.compile(
     r"\b(?:without|with no|no)\s+(?:any\s+)?noise\b|\bnoise[\s-]free\b|\bcontrolled[\s-]not\b|\bnot\s+gate\b"
 )
 NEGATION = re.compile(r"n't\b|\b(?:dont|not|no|never|without|avoid|instead|rather than|disentangl\w*|unentangl\w*)\b")
+# Negative words about the learner or the explanation, not about the circuit.
+LEARNER_NEGATIONS = re.compile(
+    r"^(?:no|nope)\s*[,.!;:]|\bnever mind(?=\s*[,.!;:]|\s+just\b)"
+    r"|\b(?:without|with no|no)\s+(?:(?:any|the|too much|much)\s+)?"
+    r"(?:explanations?|tricks?|jargon|math(?:s|ematics)?|equations?|formulas?|code|python|qiskit)\b"
+    r"|\b(?:(?:is|are)\s+not|isn't|aren't|not)\s+working\b"
+    r"|\bnot\s+(?:an?\s+|the\s+)?(?:ghz|bell|coin[\s-](?:flip|toss))(?:\s+states?)?\b"
+    r"|\b(?:has|have|is|are|was|were)(?:\s+(?:not|never)|n't)\s+(?:yet\s+)?(?:been\s+)?(?:broken|cracked)\b"
+)
+_UNSURE = (
+    r"\b(?:i'm not sure|i am not sure|i\s+(?:don't|dont|do not|can't|cannot|didn't|never)"
+    r"\s+(?:(?:really|fully|quite)\s+)?(?:understand|know|get))\b"
+)
+UNSURE = re.compile(_UNSURE)
+UNSURE_CLAUSE = re.compile(rf"{_UNSURE}[^,.;:!?]*?(?:[,.;:!?]|\b(?:but|so)\b|$)")
 NOISE_REQUEST = re.compile(r"\b(?:nois(?:e|y)|errors?)\b")
 
 GHZ_CODE = (
@@ -105,6 +120,17 @@ class OfflineGenerator:
                 return template_id
         return None
 
+    def _without_learner_negations(self, prompt_lower: str) -> str:
+        text = LEARNER_NEGATIONS.sub(" ", prompt_lower)
+        # "I don't understand entanglement, show me a coin flip" asks for the coin flip.
+        request = UNSURE_CLAUSE.sub(" ", text)
+        # Setting those words aside must not hide an attack beside them.
+        if request != prompt_lower:
+            refuse_attack_request(request)
+        if re.search(r"\bghz", request) or self._matched_template_id(request):
+            return request
+        return UNSURE.sub(" ", text)
+
     def _requested_qubit_counts(self, prompt_lower: str) -> set[int]:
         text = GATE_SIZE.sub(" ", prompt_lower)
         found = QUBIT_COUNT.findall(text) + GHZ_SIZE.findall(text)
@@ -145,7 +171,7 @@ class OfflineGenerator:
     def generate_code(self, prompt: str, context: Mapping[str, Any] | None = None) -> GenerationDraft:
         del context
         refuse_attack_request(prompt)
-        prompt_lower = prompt.lower().replace("\u2019", "'")
+        prompt_lower = self._without_learner_negations(prompt.lower().replace("\u2019", "'"))
 
         if NEGATION.search(HARMLESS_NEGATIONS.sub(" ", prompt_lower)):
             raise self._refusal("This offline lab cannot follow instructions such as 'not' or 'without'")
