@@ -68,6 +68,7 @@ export const CodePanel: React.FC<CodePanelProps> = ({
         aria-label="Generated Qiskit Code"
         value={code}
         onChange={(e) => onCodeChange(e.target.value)}
+        readOnly={isLoading}
         rows={10}
         spellCheck={false}
         className="input input-code code-font custom-scrollbar"

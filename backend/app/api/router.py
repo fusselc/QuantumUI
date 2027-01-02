@@ -307,7 +307,7 @@ def execute_experiment(
     if req and req.code is not None:
         code_to_run = req.code
     else:
-        code_to_run = record.user_edited_code or record.generated_code
+        code_to_run = record.current_code
 
     if record.execution_config.backend_id != SIMULATOR_ID:
         raise make_problem_exception(
@@ -318,8 +318,7 @@ def execute_experiment(
 
     author: CodeAuthor = "user" if code_to_run != record.generated_code else "ai"
     remember_code_version(record, code_to_run, author)
-    if code_to_run != record.generated_code:
-        record.user_edited_code = code_to_run
+    record.user_edited_code = code_to_run if code_to_run != record.generated_code else None
 
     report = validate_code(code_to_run)
     record.validation_report = report

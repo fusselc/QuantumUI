@@ -376,6 +376,48 @@ class TestAPI(unittest.TestCase):
         failed = self._execute(created["experiment_id"], "import os")
         self.assertTrue(failed["explanation_by_level"]["beginner"].startswith("You edited this circuit"))
 
+    def test_running_emptied_code_fails_and_stays_empty(self):
+        created = self._coin_flipper()
+        exp_id = created["experiment_id"]
+        data = self._execute(exp_id, "")
+        self.assertEqual(data["execution_result"]["status"], "Failed")
+        self.assertIn("There is no code to run", data["execution_result"]["error_message"])
+        self.assertEqual(data["circuit_source_code"], "")
+
+        rerun = self.client.post(f"/v1/experiments/{exp_id}/execute").json()
+        self.assertEqual(rerun["execution_result"]["status"], "Failed")
+        notebook = self.client.get(f"/v1/experiments/{exp_id}/export/notebook").json()
+        self.assertNotIn("qc.h(0)", "".join("".join(cell["source"]) for cell in notebook["cells"]))
+
+    def test_running_the_original_again_clears_the_saved_edit(self):
+        created = self._coin_flipper()
+        exp_id = created["experiment_id"]
+        self.client.post(f"/v1/experiments/{exp_id}/validate", json={"code": EDITED_CODE})
+        data = self._execute(exp_id, created["generated_code"])
+        self.assertIsNone(data["user_edited_code"])
+        self.assertEqual(data["circuit_source_code"], created["generated_code"])
+
+    def test_invalid_requests_are_explained_without_internals(self):
+        exp_id = self._coin_flipper()["experiment_id"]
+        run = f"/v1/experiments/{exp_id}/execute"
+        cases = [
+            (run, {"json": {"execution_config": {"shots": 200000}}}, "Shots should be less than or equal to 100000."),
+            (run, {"json": {"execution_config": {"shots": "secret-text"}}}, "Shots is not valid."),
+            ("/v1/experiments", {"json": {"prompt_text": 5}}, "Prompt should be a valid string."),
+            (
+                "/v1/experiments",
+                {"content": "{", "headers": {"Content-Type": "application/json"}},
+                "The request body is not valid JSON.",
+            ),
+            (f"/v1/experiments/{exp_id}/validate", {"json": {}}, "Code is required."),
+        ]
+        responses = [(self.client.post(url, **body), expected) for url, body, expected in cases]
+        responses.append((self.client.get("/v1/experiments/zzz"), "Experiment id is not valid."))
+        for response, expected in responses:
+            with self.subTest(expected=expected):
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()["detail"], expected)
+
     def test_two_run_history_keeps_per_run_snapshots(self):
         created = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})
         exp_id = created.json()["experiment_id"]

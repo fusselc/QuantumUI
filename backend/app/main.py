@@ -1,5 +1,6 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -53,6 +54,32 @@ def health_check() -> dict[str, str]:
     }
 
 
+FIELD_LABELS = {
+    "body": "The request body",
+    "prompt_text": "Prompt",
+    "seed_simulator": "Seed",
+}
+# Other validation messages can quote the submitted value, so they are replaced.
+SAFE_ERROR_TYPES = {"less_than_equal", "greater_than_equal", "string_type"}
+
+
+def describe_validation_errors(errors: Sequence[Any]) -> str:
+    """Name each invalid field and its problem, without paths, submitted values, or internals."""
+    messages = []
+    for error in errors:
+        field = str(error["loc"][-1])
+        label = FIELD_LABELS.get(field, field.replace("_", " ").capitalize())
+        if error["type"] == "json_invalid":
+            messages.append("The request body is not valid JSON.")
+        elif error["type"] == "missing":
+            messages.append(f"{label} is required.")
+        elif error["type"] in SAFE_ERROR_TYPES:
+            messages.append(f"{error['msg'].replace('Input', label, 1)}.")
+        else:
+            messages.append(f"{label} is not valid.")
+    return " ".join(messages)
+
+
 # RFC 9457 validation error handler
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -62,7 +89,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
             "type": "https://quantumui.org/errors/validation-error",
             "title": "Invalid Request Parameters",
             "status": 422,
-            "detail": str(exc),
+            "detail": describe_validation_errors(exc.errors()),
             "instance": str(request.url),
         },
     )

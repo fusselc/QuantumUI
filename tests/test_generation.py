@@ -188,6 +188,13 @@ def test_refuses_what_the_circuit_will_not_do(prompt, hint):
     assert "no circuit was saved" in str(caught.value)
 
 
+def test_gate_refusal_reads_naturally():
+    with pytest.raises(
+        UnrecognizedPromptError, match="mentions the X gate, but the closest experiment does not use it"
+    ):
+        OfflineGenerator().generate_code("Bell state with an extra X gate")
+
+
 CHIPS = {
     "coin-flipper": {
         "Show interference with two Hadamard gates": "quantum-interference",

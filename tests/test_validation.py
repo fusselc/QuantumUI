@@ -23,6 +23,18 @@ qc.measure([0, 1], [0, 1])
         self.assertTrue(report.safety_passed)
         self.assertEqual(len(report.errors), 0)
 
+    def test_empty_code_says_there_is_nothing_to_run(self):
+        for code in ("", "  \n"):
+            with self.subTest(code=code):
+                report = validate_code(code)
+                self.assertFalse(report.is_valid)
+                self.assertEqual(report.errors, ["There is no code to run. Write a circuit or choose a template."])
+
+    def test_code_without_a_circuit_says_so(self):
+        report = validate_code("x = 1")
+        self.assertFalse(report.is_valid)
+        self.assertEqual(report.errors, ["This code does not create a QuantumCircuit."])
+
     def test_syntax_error_rejected(self):
         code = """from qiskit import QuantumCircuit
 qc = QuantumCircuit(2

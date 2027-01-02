@@ -148,15 +148,15 @@ export const App: React.FC = () => {
         ]);
         setRecentExperiments([...saved].reverse());
         setTemplates(tpls);
-        if (tpls.length > 0) {
-          await handleSelectTemplate(tpls[0]);
-        }
       } catch (err) {
         console.error('Initialization error:', err);
+        setErrorMessage(
+          'QuantumUI could not reach its local server. Check that the backend is running, then reload this page.'
+        );
       }
     }
     void loadInitial();
-  }, [handleSelectTemplate]);
+  }, []);
 
   const handleGeneratePrompt = async () => {
     if (!promptText.trim()) return;
@@ -241,6 +241,11 @@ export const App: React.FC = () => {
   // checked, and while counts from older code are on screen.
   const showsOldCounts = staleResult && Boolean(experiment?.execution_result.raw_result);
   const explanation = uncheckedEdit || showsOldCounts ? undefined : experiment?.explanation_by_level;
+
+  const emptyMessage =
+    templates.length > 0
+      ? 'Choose a template or describe an experiment to begin.'
+      : 'No circuit to show yet.';
 
   const matchedName =
     experiment && openedFromPrompt && editorCode === experiment.generated_code
@@ -333,16 +338,19 @@ export const App: React.FC = () => {
             circuitDescription={experiment?.circuit_description}
             stale={uncheckedEdit}
             matchedName={matchedName}
+            emptyMessage={experiment ? undefined : emptyMessage}
           />
 
-          <CodePanel
-            code={editorCode}
-            isUserEdited={Boolean(experiment?.user_edited_code)}
-            onCodeChange={handleCodeChange}
-            onValidate={handleValidateCode}
-            validationReport={experiment?.validation_report}
-            isLoading={loading}
-          />
+          {experiment && (
+            <CodePanel
+              code={editorCode}
+              isUserEdited={editorCode !== experiment.generated_code}
+              onCodeChange={handleCodeChange}
+              onValidate={handleValidateCode}
+              validationReport={experiment.validation_report}
+              isLoading={loading}
+            />
+          )}
 
           {experiment && (
             <CodeDiffPanel
@@ -354,6 +362,7 @@ export const App: React.FC = () => {
 
           {experiment && (
             <ExecutionControlBar
+              key={`run-${experiment.experiment_id}`}
               config={experiment.execution_config}
               onConfigChange={(newCfg) => setExperiment({ ...experiment, execution_config: { ...newCfg, backend_id: 'aer_simulator' } })}
               onExecute={handleExecute}
@@ -361,11 +370,13 @@ export const App: React.FC = () => {
             />
           )}
 
-          <ResultPanel
-            result={experiment?.execution_result}
-            explanation={explanation}
-            isStale={staleResult}
-          />
+          {experiment && (
+            <ResultPanel
+              result={experiment.execution_result}
+              explanation={explanation}
+              isStale={staleResult}
+            />
+          )}
 
           <ResultComparisonPanel runs={comparisonRuns} />
 

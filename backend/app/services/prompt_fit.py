@@ -101,7 +101,7 @@ def unmet_request(prompt_lower: str, code: str) -> tuple[str, str] | None:
 
     for name, method, pattern in GATES:
         if re.search(pattern, prompt_lower) and f"qc.{method}(" not in code:
-            return f"Your prompt mentions a {name} gate, but the closest experiment does not use one", EDIT_HINT
+            return f"Your prompt mentions the {name} gate, but the closest experiment does not use it", EDIT_HINT
 
     if _requested_angles(prompt_lower) - {1 / float(divisor or 1) for divisor in re.findall(CODE_ANGLE, code)}:
         return "Your prompt mentions an angle that the closest experiment does not use", EDIT_HINT

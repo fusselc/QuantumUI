@@ -224,6 +224,11 @@ class ExperimentRecord(PersistBaseModel):
     sharing_state: SharingState = Field(default_factory=SharingState)
     provenance: Provenance = Field(default_factory=Provenance)
 
+    @property
+    def current_code(self) -> str:
+        """The code in the editor. An emptied editor stays empty instead of reverting."""
+        return self.generated_code if self.user_edited_code is None else self.user_edited_code
+
     @model_validator(mode="after")
     def sync_schema_version_and_privacy(self) -> Self:
         self.schema_version = EXPERIMENT_SCHEMA_VERSION

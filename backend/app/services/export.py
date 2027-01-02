@@ -7,10 +7,10 @@ class ExportService:
     @staticmethod
     def to_jupyter_notebook(record: ExperimentRecord) -> dict[str, Any]:
         """Generates clean Jupyter Notebook (.ipynb) JSON structure."""
-        code_to_run = record.user_edited_code or record.generated_code
+        code_to_run = record.current_code
         shots = record.execution_config.shots
 
-        cells = [
+        cells: list[dict[str, Any]] = [
             {
                 "cell_type": "markdown",
                 "metadata": {},
@@ -73,6 +73,9 @@ class ExportService:
                 ],
             },
         ]
+
+        for number, cell in enumerate(cells, start=1):
+            cell["id"] = f"cell-{number}"
 
         return {
             "cells": cells,
