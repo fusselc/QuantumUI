@@ -245,11 +245,12 @@ html {
   transition: background-color 200ms;
 }
 
-.button:hover:not(:disabled) {
+.button:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--bg-panel-hover);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -267,7 +268,7 @@ html {
   border-color: var(--tone-info);
 }
 
-.button-primary:hover:not(:disabled) {
+.button-primary:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--action-primary-hover);
 }
 
@@ -276,7 +277,7 @@ html {
   border-color: var(--tone-success);
 }
 
-.button-run:hover:not(:disabled) {
+.button-run:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--action-run-hover);
 }
 

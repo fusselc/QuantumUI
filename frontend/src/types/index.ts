@@ -1,5 +1,8 @@
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
 
+/** What the page is waiting for. */
+export type Activity = 'idle' | 'opening' | 'generating' | 'validating' | 'running';
+
 export type ExecutionStatus =
   | 'Draft'
   | 'Validating'

@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { api } from './api/client';
 import {
+  Activity,
   Template,
+  ExecutionStatus,
   ExperimentRecord
 } from './types';
 import { StatusBadge } from './components/StatusBadge';
@@ -111,7 +113,11 @@ export const App: React.FC = () => {
   const [openedFromPrompt, setOpenedFromPrompt] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const templatesToggleRef = useRef<HTMLButtonElement>(null);
-  const [loading, setLoading] = useState(false);
+  const [activity, setActivity] = useState<Activity>('idle');
+  const loading = activity !== 'idle';
+  const circuitHeadingRef = useRef<HTMLHeadingElement>(null);
+  const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusWhenIdle = useRef<'circuit' | 'results' | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const upsertExperimentHistory = useCallback((record: ExperimentRecord) => {
@@ -126,15 +132,16 @@ export const App: React.FC = () => {
     setPromptText(tpl.prompt_text);
     setOpenedFromPrompt(false);
     setErrorMessage(null);
-    setLoading(true);
+    setActivity('opening');
     try {
       const exp = await api.createExperiment({ template_id: tpl.template_id });
       setExperiment(exp);
+      focusWhenIdle.current = 'circuit';
       upsertExperimentHistory(exp);
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      setActivity('idle');
     }
   }, [upsertExperimentHistory]);
 
@@ -158,22 +165,31 @@ export const App: React.FC = () => {
     void loadInitial();
   }, []);
 
+  // Wait for the new content to render, then take keyboard and screen reader users to it.
+  useEffect(() => {
+    if (activity !== 'idle') return;
+    const heading = { circuit: circuitHeadingRef, results: resultsHeadingRef };
+    if (focusWhenIdle.current) heading[focusWhenIdle.current].current?.focus();
+    focusWhenIdle.current = null;
+  }, [activity]);
+
   const handleGeneratePrompt = async () => {
     if (!promptText.trim()) return;
     // Clear first so a repeated match is announced again.
     setOpenedFromPrompt(false);
     setErrorMessage(null);
-    setLoading(true);
+    setActivity('generating');
     try {
       const exp = await api.createExperiment({ prompt_text: promptText });
       setExperiment(exp);
       upsertExperimentHistory(exp);
       setSelectedTemplate(null);
       setOpenedFromPrompt(true);
+      focusWhenIdle.current = 'circuit';
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      setActivity('idle');
     }
   };
 
@@ -181,7 +197,7 @@ export const App: React.FC = () => {
     // One request at a time: a late response would replace whatever was opened after it.
     if (loading) return;
     // On small screens the list closes, so move focus to its button before the card disappears.
-    // On wide screens the button is not shown, so focus stays on the card.
+    // Focus moves on to the circuit once the experiment opens.
     setTemplatesOpen(false);
     templatesToggleRef.current?.focus();
     void handleSelectTemplate(tpl);
@@ -199,7 +215,7 @@ export const App: React.FC = () => {
   const handleValidateCode = async () => {
     if (!experiment) return;
     const codeToValidate = currentCode(experiment);
-    setLoading(true);
+    setActivity('validating');
     try {
       const updated = await api.validateCode(experiment.experiment_id, codeToValidate);
       // The server only learns the shot count from a run, so keep the one on screen.
@@ -208,14 +224,14 @@ export const App: React.FC = () => {
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      setActivity('idle');
     }
   };
 
   const handleExecute = async () => {
     if (!experiment) return;
     setErrorMessage(null);
-    setLoading(true);
+    setActivity('running');
     try {
       const code = currentCode(experiment);
       const updated = await api.executeExperiment(
@@ -224,11 +240,12 @@ export const App: React.FC = () => {
         code
       );
       setExperiment(updated);
+      focusWhenIdle.current = 'results';
       upsertExperimentHistory(updated);
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      setActivity('idle');
     }
   };
 
@@ -240,6 +257,11 @@ export const App: React.FC = () => {
   const editorCode = experiment ? currentCode(experiment) : '';
   const uncheckedEdit = experiment !== null && hasUncheckedEdit(experiment);
   const staleResult = experiment !== null && resultIsStale(experiment);
+  const status: ExecutionStatus | undefined =
+    activity === 'running' ? 'Running (Simulator)'
+    : activity === 'validating' ? 'Validating'
+    : staleResult ? 'Draft'
+    : experiment?.execution_result.status;
   // The saved explanation describes the last checked code, so it is held back until the edit is
   // checked, and while counts from older code are on screen.
   const showsOldCounts = staleResult && Boolean(experiment?.execution_result.raw_result);
@@ -279,7 +301,7 @@ export const App: React.FC = () => {
         </div>
 
         <div className="row">
-          {experiment && <StatusBadge status={staleResult ? 'Draft' : experiment.execution_result.status} />}
+          {status && <StatusBadge status={status} />}
         </div>
       </header>
 
@@ -301,7 +323,7 @@ export const App: React.FC = () => {
             onPromptChange={setPromptText}
             onSubmit={handleGeneratePrompt}
             suggestionChips={selectedTemplate?.suggestion_chips || []}
-            isLoading={loading}
+            activity={activity}
           />
 
           <div className="row row-spread">
@@ -343,6 +365,7 @@ export const App: React.FC = () => {
             stale={uncheckedEdit}
             matchedName={matchedName}
             emptyMessage={experiment ? undefined : emptyMessage}
+            headingRef={circuitHeadingRef}
           />
 
           {experiment && (
@@ -352,7 +375,7 @@ export const App: React.FC = () => {
               onCodeChange={handleCodeChange}
               onValidate={handleValidateCode}
               validationReport={experiment.validation_report}
-              isLoading={loading}
+              activity={activity}
               hasUncheckedEdit={uncheckedEdit}
             />
           )}
@@ -371,7 +394,7 @@ export const App: React.FC = () => {
               config={experiment.execution_config}
               onConfigChange={(newCfg) => setExperiment({ ...experiment, execution_config: { ...newCfg, backend_id: 'aer_simulator' } })}
               onExecute={handleExecute}
-              isLoading={loading}
+              activity={activity}
             />
           )}
 
@@ -380,6 +403,7 @@ export const App: React.FC = () => {
               result={experiment.execution_result}
               explanation={explanation}
               isStale={staleResult}
+              headingRef={resultsHeadingRef}
             />
           )}
 

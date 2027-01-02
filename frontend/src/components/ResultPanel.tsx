@@ -7,6 +7,7 @@ interface ResultPanelProps {
   explanation?: ExplanationByLevel;
   /** The code has changed since this result was produced. */
   isStale?: boolean;
+  headingRef?: React.Ref<HTMLHeadingElement>;
 }
 
 const Explanation: React.FC<{ title: string; explanation: ExplanationByLevel }> = ({ title, explanation }) => {
@@ -140,13 +141,16 @@ const Measurements: React.FC<{ result: ExecutionResult }> = ({ result }) => {
 export const ResultPanel: React.FC<ResultPanelProps> = ({
   result,
   explanation,
-  isStale = false
+  isStale = false,
+  headingRef
 }) => {
   const hasCounts = Boolean(result?.raw_result);
   const failure = !isStale && result?.status === 'Failed' ? result.error_message : undefined;
 
   return (
     <div className="panel">
+      <h3 ref={headingRef} tabIndex={-1} className="panel-title">Results</h3>
+
       {/* Always on the page, so screen readers announce the notice when it appears. */}
       <div role="status" className={hasCounts && isStale ? 'notice notice-warning' : undefined}>
         {hasCounts && isStale && 'These results are from before your edit. Run again to update them.'}

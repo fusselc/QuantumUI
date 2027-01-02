@@ -142,7 +142,7 @@ describe('Template list on small screens', () => {
     expect(list).not.toHaveClass('template-list-closed');
   });
 
-  it('closes after a template is chosen and keeps keyboard focus on the button', async () => {
+  it('closes after a template is chosen and moves keyboard focus to the circuit', async () => {
     const user = userEvent.setup();
     await renderLoadedApp();
     const toggle = screen.getByRole('button', { name: 'Show templates' });
@@ -151,7 +151,7 @@ describe('Template list on small screens', () => {
     await user.click(screen.getByRole('button', { name: /The Quantum Link/ }));
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Circuit' })).toHaveFocus());
   });
 });
 
@@ -283,7 +283,7 @@ describe('Requests and local changes', () => {
     await user.type(shots, '500');
     await user.click(screen.getByRole('button', { name: /re-validate/i }));
     const run = screen.getByRole('button', { name: /run on local simulator/i });
-    await waitFor(() => expect(run).toBeEnabled());
+    await waitFor(() => expect(run).not.toHaveAttribute('aria-disabled', 'true'));
     await user.click(run);
 
     expect(shots).toHaveDisplayValue('500');
@@ -322,5 +322,135 @@ describe('Requests and local changes', () => {
 
     expect(screen.queryByText(/Static AST Validation Passed/)).not.toBeInTheDocument();
     expect(screen.getByText('Not checked since your edit. Validate or run it to check it.')).toBeInTheDocument();
+  });
+});
+
+/** Makes an API call wait until the returned function is called. */
+function holdRequest(method: 'createExperiment' | 'validateCode' | 'executeExperiment') {
+  let finish: (record: ExperimentRecord) => void = () => {};
+  const call = vi.spyOn(api, method).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  return { call, finish: (record: ExperimentRecord) => finish(record) };
+}
+
+describe('Progress and focus', () => {
+  const runButton = () => screen.getByRole('button', { name: /run on local simulator/i });
+  const heading = (name: string) => screen.getByRole('heading', { name });
+  const badge = (status: string) => screen.findByRole('status', { name: `Status: ${status}` });
+
+  it('shows Running (Simulator) during a run and the saved status afterwards', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    const run = holdRequest('executeExperiment');
+    expect(await badge('Draft')).toBeInTheDocument();
+
+    await user.click(runButton());
+    expect(await badge('Running (Simulator)')).toBeInTheDocument();
+
+    run.finish(makeCompleteRecord('quantum-link'));
+    expect(await badge('Complete')).toBeInTheDocument();
+  });
+
+  it('shows Validating during a check', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    const check = holdRequest('validateCode');
+
+    await user.click(screen.getByRole('button', { name: /re-validate/i }));
+    expect(await badge('Validating')).toBeInTheDocument();
+
+    check.finish(makeRecord('quantum-link'));
+    expect(await badge('Draft')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /re-validate/i })).toHaveFocus();
+  });
+
+  it.each([
+    ['Complete', makeCompleteRecord('quantum-link')],
+    ['Failed', makeRecord('quantum-link', {
+      execution_result: { backend_metadata: {}, status: 'Failed', error_message: 'It did not run.', timestamps: {} },
+    })],
+  ])('moves focus to the results when a run ends as %s', async (_status, record) => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    vi.spyOn(api, 'executeExperiment').mockResolvedValue(record);
+
+    await user.click(runButton());
+
+    await waitFor(() => expect(heading('Results')).toHaveFocus());
+  });
+
+  it('keeps focus on Run when the request is refused', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    vi.spyOn(api, 'executeExperiment').mockRejectedValue(new Error('The server stopped.'));
+
+    await user.click(runButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The server stopped.');
+    expect(runButton()).toHaveFocus();
+  });
+
+  it.each([['a template', openTemplate], ['a prompt', generateFromPrompt]])(
+    'moves focus to the circuit when %s opens an experiment',
+    async (_source, open) => {
+      const user = userEvent.setup();
+      await renderLoadedApp();
+
+      await open(user);
+
+      await waitFor(() => expect(heading('Circuit')).toHaveFocus());
+    }
+  );
+
+  it('keeps focus on Generate when a prompt is refused', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    vi.mocked(api.createExperiment).mockRejectedValue(new Error('could not match your prompt'));
+
+    await generateFromPrompt(user);
+
+    await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: /generate circuit/i })).toHaveFocus();
+  });
+
+  it('runs once when Run is pressed twice', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    const run = holdRequest('executeExperiment');
+
+    await user.dblClick(runButton());
+
+    expect(run.call).toHaveBeenCalledTimes(1);
+    expect(runButton()).toHaveAttribute('aria-disabled', 'true');
+    run.finish(makeCompleteRecord('quantum-link'));
+    await badge('Complete');
+  });
+
+  it('names the action in progress', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    const inStatus = (text: string) => screen.getAllByRole('status').some((region) => region.textContent === text);
+
+    const open = holdRequest('createExperiment');
+    await user.click(screen.getByRole('button', { name: /The Quantum Link/ }));
+    expect(inStatus('Opening the experiment...')).toBe(true);
+    open.finish(makeRecord('quantum-link'));
+    await waitFor(() => expect(inStatus('Opening the experiment...')).toBe(false));
+
+    const generate = holdRequest('createExperiment');
+    await generateFromPrompt(user);
+    expect(inStatus('Turning your idea into a quantum circuit...')).toBe(true);
+    generate.finish(makeRecord('quantum-link'));
+    await waitFor(() => expect(inStatus('Turning your idea into a quantum circuit...')).toBe(false));
+
+    const run = holdRequest('executeExperiment');
+    await user.click(runButton());
+    expect(screen.queryByText(/Turning your idea|Opening the experiment/)).not.toBeInTheDocument();
+    run.finish(makeCompleteRecord('quantum-link'));
+    await badge('Complete');
   });
 });

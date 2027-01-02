@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { Play, Cpu } from 'lucide-react';
-import { ExecutionConfig } from '../types';
+import { Activity, ExecutionConfig } from '../types';
+import { ActionButton } from './ActionButton';
 
 interface ExecutionControlBarProps {
   config: ExecutionConfig;
   onConfigChange: (newConfig: ExecutionConfig) => void;
   onExecute: () => void;
-  isLoading: boolean;
+  activity: Activity;
 }
 
 const MAX_SHOTS = 100000;
@@ -19,8 +20,9 @@ export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
   config,
   onConfigChange,
   onExecute,
-  isLoading
+  activity
 }) => {
+  const loading = activity !== 'idle';
   // Holds exactly what was typed, so the box can be cleared and retyped.
   const [shotsText, setShotsText] = useState(String(config.shots));
   const shotsValid = isValidShots(shotsText);
@@ -51,7 +53,7 @@ export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
           onChange={(e) => handleShotsChange(e.target.value)}
           aria-invalid={!shotsValid}
           aria-describedby={shotsValid ? undefined : 'shot-count-problem'}
-          disabled={isLoading}
+          disabled={loading}
           className="input input-number"
         />
         {!shotsValid && (
@@ -61,15 +63,15 @@ export const ExecutionControlBar: React.FC<ExecutionControlBarProps> = ({
         )}
       </div>
 
-      <button
-        type="button"
+      <ActionButton
         onClick={onExecute}
-        disabled={isLoading || !shotsValid}
+        blocked={loading}
+        disabled={!shotsValid}
         className="button button-run"
       >
-        <Play className={`icon ${isLoading ? 'spin' : ''}`} />
-        {isLoading ? 'Running Experiment...' : 'Run on local simulator'}
-      </button>
+        <Play className={`icon ${activity === 'running' ? 'spin' : ''}`} />
+        Run on local simulator
+      </ActionButton>
     </div>
   );
 };
