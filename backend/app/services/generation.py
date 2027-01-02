@@ -5,6 +5,14 @@ from typing import Any
 from app.models.schemas import ExplanationByLevel
 from app.services.adapters import AdapterHealth, AdapterUnavailableError, GenerationDraft
 from app.services.execution import CircuitBuildError, describe_circuit_view_code
+from app.services.negation import (
+    HARMLESS_NEGATIONS,
+    LEARNER_NEGATIONS,
+    UNSURE,
+    UNSURE_CLAUSE,
+    clauses_after_negation,
+    refuses_part_of_circuit,
+)
 from app.services.policy import refuse_attack_request
 from app.services.prompt_fit import NUMBER_WORDS, unmet_request
 from app.services.sandbox_contract import SandboxCircuitView
@@ -46,26 +54,6 @@ GHZ_SIZE = re.compile(r"\bghz[\s-]?(\d+)\b")
 GATE_SIZE = re.compile(
     r"\b(?:1|one|single|2|two)[\s-]qubit(?:\s+and\s+(?:2|two)[\s-]qubit)?(?=\s+(?:depolarizing|gate))"
 )
-# Phrases that contain a negative word but ask for something the catalog can do.
-HARMLESS_NEGATIONS = re.compile(
-    r"\b(?:without|with no|no)\s+(?:any\s+)?noise\b|\bnoise[\s-]free\b|\bcontrolled[\s-]not\b|\bnot\s+gate\b"
-)
-NEGATION = re.compile(r"n't\b|\b(?:dont|not|no|never|without|avoid|instead|rather than|disentangl\w*|unentangl\w*)\b")
-# Negative words about the learner or the explanation, not about the circuit.
-LEARNER_NEGATIONS = re.compile(
-    r"^(?:no|nope)\s*[,.!;:]|\bnever mind(?=\s*[,.!;:]|\s+just\b)"
-    r"|\b(?:without|with no|no)\s+(?:(?:any|the|too much|much)\s+)?"
-    r"(?:explanations?|tricks?|jargon|math(?:s|ematics)?|equations?|formulas?|code|python|qiskit)\b"
-    r"|\b(?:(?:is|are)\s+not|isn't|aren't|not)\s+working\b"
-    r"|\bnot\s+(?:an?\s+|the\s+)?(?:ghz|bell|coin[\s-](?:flip|toss))(?:\s+states?)?\b"
-    r"|\b(?:has|have|is|are|was|were)(?:\s+(?:not|never)|n't)\s+(?:yet\s+)?(?:been\s+)?(?:broken|cracked)\b"
-)
-_UNSURE = (
-    r"\b(?:i'm not sure|i am not sure|i\s+(?:don't|dont|do not|can't|cannot|didn't|never)"
-    r"\s+(?:(?:really|fully|quite)\s+)?(?:understand|know|get))\b"
-)
-UNSURE = re.compile(_UNSURE)
-UNSURE_CLAUSE = re.compile(rf"{_UNSURE}[^,.;:!?]*?(?:[,.;:!?]|\b(?:but|so)\b|$)")
 NOISE_REQUEST = re.compile(r"\b(?:nois(?:e|y)|errors?)\b")
 
 GHZ_CODE = (
@@ -127,6 +115,8 @@ class OfflineGenerator:
         # Setting those words aside must not hide an attack beside them.
         if request != prompt_lower:
             refuse_attack_request(request)
+        for clause in clauses_after_negation(prompt_lower):
+            refuse_attack_request(clause)
         if re.search(r"\bghz", request) or self._matched_template_id(request):
             return request
         return UNSURE.sub(" ", text)
@@ -173,7 +163,7 @@ class OfflineGenerator:
         refuse_attack_request(prompt)
         prompt_lower = self._without_learner_negations(prompt.lower().replace("\u2019", "'"))
 
-        if NEGATION.search(HARMLESS_NEGATIONS.sub(" ", prompt_lower)):
+        if refuses_part_of_circuit(prompt_lower):
             raise self._refusal("This offline lab cannot follow instructions such as 'not' or 'without'")
 
         entangles_three = (

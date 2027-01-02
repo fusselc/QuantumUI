@@ -43,7 +43,7 @@ QuantumUI/
 │   │   ├── models/schemas.py       # Pydantic schemas
 │   │   ├── models/json_schema.py   # Canonical ExperimentRecord 1.1.0 JSON Schema export
 │   │   ├── models/experiment_record.v1.1.0.schema.json  # Committed ExperimentRecord JSON Schema
-│   │   └── services/               # policy, validation, generation, prompt_fit, execution, adapters, registry, aer_provider, fake_adapters, circuit_metadata, container_runner, sandbox_policy, sandbox_runner, sandbox_worker, sandbox_contract, noise_serialization, explanation, store, schema_migrate, export, templates
+│   │   └── services/               # policy, validation, generation, negation, prompt_fit, execution, adapters, registry, aer_provider, fake_adapters, circuit_metadata, container_runner, sandbox_policy, sandbox_runner, sandbox_worker, sandbox_contract, noise_serialization, explanation, store, schema_migrate, export, templates
 │   └── sandbox/                    # Option C disposable Linux worker image (Dockerfile, requirements.txt, entrypoint.py) & host-managed AF_UNIX broker (broker.py)
 ├── frontend/e2e/                   # Keyboard-only browser tests (Playwright)
 ├── frontend/src/
@@ -54,7 +54,7 @@ QuantumUI/
 │   ├── utils/glossary.ts           # Terms defined in beginner explanations
 │   ├── styles/                     # WCAG 2.2 AA design tokens
 │   └── components/                 # StatusBadge, PromptBox, TemplateCard, CircuitVisualizer, CodePanel, CodeDiffPanel, ExecutionControlBar, ResultPanel, ResultComparisonPanel, ScrollRegion, SharingPanel, ActionButton, WelcomePanel, ExplanationPanel, CodeSection, TryNextPanel, Definition
-├── tests/                          # Backend pytest suite (test_adapter_conformance, test_api, test_ci_guards, test_container_runner, test_execution, test_execution_sandbox, test_experiment_schema, test_explanation, test_generation, test_golden_eval, test_policy, test_sandbox_contract, test_store_and_export, test_validation) + integration/test_docker_sandbox.py + evals/ (golden_prompts.json, runner.py) + fixtures/experiment_records/
+├── tests/                          # Backend pytest suite (test_adapter_conformance, test_api, test_ci_guards, test_container_runner, test_execution, test_execution_sandbox, test_experiment_schema, test_explanation, test_generation, test_golden_eval, test_learner_prompts, test_policy, test_sandbox_contract, test_store_and_export, test_validation) + integration/test_docker_sandbox.py + evals/ (golden_prompts.json, runner.py) + fixtures/experiment_records/
 └── docs/                           # Reference specs (00_PROJECT.md .. 22_USABILITY_TEST.md) & reviews/
 ```
 
