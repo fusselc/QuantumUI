@@ -20,14 +20,17 @@ frontend/
     api/            Typed client functions for each backend endpoint (`client.ts`)
     components/      Reusable UI building blocks (`TemplateCard`, `PromptBox`, `CircuitVisualizer`,
                       `CodePanel`, `CodeDiffPanel`, `ExecutionControlBar`, `StatusBadge`,
-                      `ResultPanel`, `ResultComparisonPanel`, `SharingPanel`, `ScrollRegion`) and `__tests__/`
+                      `ResultPanel`, `ResultComparisonPanel`, `SharingPanel`, `ScrollRegion`, `ActionButton`,
+                      `WelcomePanel`, `ExplanationPanel`, `CodeSection`, `TryNextPanel`, `Definition`) and `__tests__/`
     types/           Shared TypeScript types mirroring backend schemas (`app/models/schemas.py`), including `ExperimentRecord.schema_version`
-    utils/           Pure TypeScript utilities (`lineDiff.ts`) and `__tests__/`
+    utils/           Pure TypeScript utilities (`lineDiff.ts`, `experimentState.ts`, `glossary.ts`) and `__tests__/`
     test/            Test setup and axe-core accessibility helper (`setup.ts`, `axe.ts`)
     styles/          Design tokens and global styles (`tokens.css`, `index.css`, `components.css`)
     App.tsx          Top-level experiment container and layout
     main.tsx         React entry point mounting `App.tsx`
+  e2e/               Keyboard-only browser tests (Playwright, `*.e2e.ts`)
   index.html
+  playwright.config.ts
   vite.config.ts
   tsconfig.json
   eslint.config.js
@@ -68,10 +71,13 @@ npm install
 npm run dev      # local development server
 npm run build    # type-checks then produces a production build
 npm run test     # Vitest unit/component/accessibility tests
+npm run e2e      # keyboard-only browser tests (see below)
 npm run lint      # ESLint, strict TypeScript, zero warnings allowed
 ```
 
-CI (`.github/workflows/ci.yml`) runs `npm run lint`, `npm test`, and `npm run build` on every push and pull request.
+`npm run e2e` starts its own backend and frontend with a temporary data folder. It needs Python with the backend dependencies on the `PATH` (activate the virtual environment first), ports 8000 and 5173 free, and Chromium (`npx playwright install chromium`, once).
+
+CI (`.github/workflows/ci.yml`) runs `npm run lint`, `npm test`, `npm run build`, and `npm run e2e` on every pull request.
 
 ## Related Documents
 

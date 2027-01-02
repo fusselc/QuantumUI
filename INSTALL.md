@@ -62,6 +62,10 @@ cd frontend
 npm run lint
 npm test
 npm run build
+
+# Keyboard-only browser tests. Activate the Python environment first, and stop anything using ports 8000 and 5173.
+npx playwright install chromium   # once
+npm run e2e
 ```
 
 ---

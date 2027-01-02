@@ -7,7 +7,7 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 - **Repository:** `https://github.com/fusselc/QuantumUI`
 - **Current version:** `0.1.0` (local simulator lab)
 - **Active phase:** Phase 0 (Foundation) closing & Phase 1 (Private Simulator Lab MVP) gap-closing (`DEC-006`)
-- **Last updated:** 2027-01-02 (U5 completed; U8 styling and truthful results completed, rest of U8 open; architecture review remains unsigned)
+- **Last updated:** 2027-01-02 (U5 and U8 completed, but the beginner usability sessions have not been run; architecture review remains unsigned)
 
 ## What Is Built Today (v0.1.0 Baseline + Early Phase 2 Features)
 
@@ -35,7 +35,7 @@ QuantumUI/
 ├── .cursor/rules/quantumui.mdc     # Cursor auto-load rule pointer
 ├── .github/
 │   ├── dependabot.yml              # Weekly grouped dependency updates (pip, npm, github-actions)
-│   └── workflows/ci.yml            # CI checks (gitleaks secret-scan; backend ruff, mypy, pytest on ubuntu+windows matrix — 83% coverage floor ubuntu-enforced, windows report-only; enforced ubuntu-latest sandbox-integration real-container job; frontend lint, test, build; docker-build)
+│   └── workflows/ci.yml            # CI checks (gitleaks secret-scan; backend ruff, mypy, pytest on ubuntu+windows matrix — 83% coverage floor ubuntu-enforced, windows report-only; enforced ubuntu-latest sandbox-integration real-container job; frontend lint, test, build; keyboard-only browser tests; docker-build)
 ├── backend/
 │   ├── app/
 │   │   ├── main.py                 # FastAPI app, CORS, startup sandbox config validation, RFC 9457 error handling (422 & 503)
@@ -45,15 +45,17 @@ QuantumUI/
 │   │   ├── models/experiment_record.v1.1.0.schema.json  # Committed ExperimentRecord JSON Schema
 │   │   └── services/               # validation, generation, prompt_fit, execution, adapters, registry, aer_provider, fake_adapters, circuit_metadata, container_runner, sandbox_policy, sandbox_runner, sandbox_worker, sandbox_contract, noise_serialization, explanation, store, schema_migrate, export, templates
 │   └── sandbox/                    # Option C disposable Linux worker image (Dockerfile, requirements.txt, entrypoint.py) & host-managed AF_UNIX broker (broker.py)
+├── frontend/e2e/                   # Keyboard-only browser tests (Playwright)
 ├── frontend/src/
 │   ├── api/client.ts               # Typed API client
 │   ├── types/index.ts              # Shared TypeScript interfaces
 │   ├── utils/lineDiff.ts           # Pure-TypeScript LCS line diff helper
 │   ├── utils/experimentState.ts    # Editor code, unchecked edits, and stale results
+│   ├── utils/glossary.ts           # Terms defined in beginner explanations
 │   ├── styles/                     # WCAG 2.2 AA design tokens
-│   └── components/                 # StatusBadge, PromptBox, TemplateCard, CircuitVisualizer, CodePanel, CodeDiffPanel, ExecutionControlBar, ResultPanel, ResultComparisonPanel, ScrollRegion, SharingPanel
+│   └── components/                 # StatusBadge, PromptBox, TemplateCard, CircuitVisualizer, CodePanel, CodeDiffPanel, ExecutionControlBar, ResultPanel, ResultComparisonPanel, ScrollRegion, SharingPanel, ActionButton, WelcomePanel, ExplanationPanel, CodeSection, TryNextPanel, Definition
 ├── tests/                          # Backend pytest suite (test_adapter_conformance, test_api, test_ci_guards, test_container_runner, test_execution, test_execution_sandbox, test_experiment_schema, test_explanation, test_generation, test_golden_eval, test_sandbox_contract, test_store_and_export, test_validation) + integration/test_docker_sandbox.py + evals/ (golden_prompts.json, runner.py) + fixtures/experiment_records/
-└── docs/                           # Reference specs (00_PROJECT.md .. 21_FRONTEND.md) & reviews/
+└── docs/                           # Reference specs (00_PROJECT.md .. 22_USABILITY_TEST.md) & reviews/
 ```
 
 ## Explicitly Out of Scope Right Now
@@ -84,7 +86,9 @@ Latest recorded main verification: [Dec. 24 CI run](https://github.com/fusselc/Q
 7. ~~**U5 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.~~ *(Completed)*
 8. **U6 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
 9. **U7 (`feature/orchestration-flow`):** Add `ExperimentOrchestrator` enforcing explicit approval and no-implicit-escalation boundaries, and align `/v1/` endpoints. Synthetic local `X-RateLimit-*` placeholder headers have already been removed; remaining U7 work is orchestration and approval.
-10. **U8 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol (`<=10 min` exit evidence). *Partly done: token-based CSS, two-column layout, small-screen template toggle, results and explanations that follow the code on screen (`DEC-012`), suggestion chips that all lead to a working experiment, and a page that opens without saving anything. Still open: first-experiment flow alignment, keyboard-only tests, and the usability protocol.*
+10. ~~**U8 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol.~~ *(Completed: `DEC-012`, `DEC-013`, `frontend/e2e/`, and `docs/22_USABILITY_TEST.md`)*
+
+**Still open for Phase 1:** the beginner usability criterion (`<=10 min`). The script is ready, but it needs sessions with five beginners. No results exist yet.
 
 ### Early Phase 2 Features Already In Tree
 - Noise-oriented local Aer templates (`NoiseModel` execution, telemetry, and 3-level explanations)
@@ -116,6 +120,9 @@ cd frontend && npm run build
 
 # Frontend lint & tests (enforced in CI)
 cd frontend && npm run lint && npm test
+
+# Keyboard-only browser tests (enforced in CI; activate the Python environment first, ports 8000 and 5173 free)
+cd frontend && npx playwright install chromium && npm run e2e
 
 # Local secret scan & pre-commit checks
 gitleaks git --redact -v --config .gitleaks.toml
