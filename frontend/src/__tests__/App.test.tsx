@@ -323,11 +323,12 @@ describe('Requests and local changes', () => {
     vi.mocked(api.createExperiment).mockResolvedValue(makeRecord('quantum-link', { validation_report: report }));
     await renderLoadedApp();
     const editor = await openTemplate(user);
-    expect(screen.getByText(/Static AST Validation Passed/)).toBeInTheDocument();
+    expect(screen.getByText(/Validation Passed/)).toBeInTheDocument();
+    expect(screen.getByText(/The circuit was built and is ready to run/)).toBeInTheDocument();
 
     await user.type(editor, 'import os');
 
-    expect(screen.queryByText(/Static AST Validation Passed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Validation Passed/)).not.toBeInTheDocument();
     expect(screen.getByText('Not checked since your edit. Validate or run it to check it.')).toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 from app.api import router as api_router
 from app.main import app
+from app.services import execution
 from app.services.sandbox_contract import (
     MAX_DESCRIPTION_CHARS,
     MAX_ERROR_MESSAGE_CHARS,
@@ -349,11 +350,11 @@ def test_api_requests_invoke_sandbox_once_per_operation() -> None:
             with (
                 patch(
                     "app.services.execution.run_circuit_in_sandbox",
-                    wraps=api_router.describe_circuit_code.__globals__["run_circuit_in_sandbox"],
+                    wraps=execution.run_circuit_in_sandbox,
                 ) as mock_build,
                 patch(
                     "app.services.execution.run_simulation_in_sandbox",
-                    wraps=api_router.describe_circuit_code.__globals__["run_simulation_in_sandbox"],
+                    wraps=execution.run_simulation_in_sandbox,
                 ) as mock_sim,
             ):
                 # 1. Create from prompt: exactly 1 build sandbox call, 0 sim calls.
@@ -405,5 +406,12 @@ def test_api_requests_invoke_sandbox_once_per_operation() -> None:
                 assert "measurement" in unmeasured_data["execution_result"]["error_message"].lower()
                 assert "Hadamard" in unmeasured_data["circuit_description"]
                 assert len(unmeasured_data["circuit_operations"]) == 1
+
+                # 5. Validate, and create from a template: exactly 1 build each, no simulation.
+                client.post(f"/v1/experiments/{exp_id}/validate", json={"code": created["generated_code"]})
+                assert mock_build.call_count == 3
+                client.post("/v1/experiments", json={"template_id": "coin-flipper"})
+                assert mock_build.call_count == 4
+                assert mock_sim.call_count == 2
         finally:
             api_router.store = original_store

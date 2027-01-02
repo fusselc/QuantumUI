@@ -3,6 +3,7 @@ import sys
 import unittest
 from importlib.metadata import version
 from pathlib import Path
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 backend_dir = Path(__file__).resolve().parent.parent / "backend"
@@ -10,9 +11,19 @@ sys.path.insert(0, str(backend_dir))
 
 from app.api.router import store
 from app.main import app
+from app.services import execution
+from app.services.execution import NO_MEASUREMENT, check_circuit
 from fastapi.testclient import TestClient
 
 EDITED_CODE = "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.x(0)\nqc.measure(0, 0)\n"
+
+_IMPORT = "from qiskit import QuantumCircuit, QuantumRegister\n"
+UNBUILDABLE = {
+    "gate on a missing qubit": _IMPORT + "qc = QuantumCircuit(1, 1)\nqc.h(5)\nqc.measure(0, 0)\n",
+    "too many qubits from a variable": _IMPORT + "n = 50\nqc = QuantumCircuit(n, n)\nqc.measure(0, 0)\n",
+    "too many qubits in two registers": _IMPORT + "qc = QuantumCircuit(QuantumRegister(15), QuantumRegister(15))\n",
+    "no circuit": "# QuantumCircuit\nx = 1\n",
+}
 
 
 class TestAPI(unittest.TestCase):
@@ -380,6 +391,53 @@ class TestAPI(unittest.TestCase):
                 validated = self.client.post(f"/v1/experiments/{exp_id}/validate", json={"code": code}).json()
                 self.assertIn("1024", ran["explanation_by_level"]["beginner"])
                 self.assertEqual(validated["explanation_by_level"], ran["explanation_by_level"])
+
+    def _validate(self, code):
+        exp_id = self._coin_flipper()["experiment_id"]
+        return self.client.post(f"/v1/experiments/{exp_id}/validate", json={"code": code}).json()
+
+    def test_validate_reports_circuits_that_cannot_be_built(self):
+        for label, code in UNBUILDABLE.items():
+            with self.subTest(label):
+                data = self._validate(code)
+                report = data["validation_report"]
+                self.assertFalse(report["is_valid"])
+                self.assertFalse(report["circuit_valid"])
+                self.assertTrue(report["safety_passed"])
+                self.assertTrue(report["errors"])
+                self.assertEqual(data["circuit_operations"], [])
+                self.assertNotRegex(" ".join(report["errors"]), r"/home|site-packages|Traceback|\.py\b")
+
+    def test_validate_reports_an_endless_loop(self):
+        code = EDITED_CODE + "for i in range(10**12):\n    qc.x(0)\n"
+        build = execution.run_circuit_in_sandbox
+        with patch.object(
+            execution, "run_circuit_in_sandbox", lambda code, timeout_seconds: build(code, timeout_seconds=3)
+        ):
+            report, view = check_circuit(code)
+        self.assertFalse(report.is_valid)
+        self.assertIsNone(view)
+        self.assertIn("timed out", report.errors[0])
+
+    def test_validate_reports_a_missing_measurement(self):
+        for bits in ("1", "1, 1"):
+            with self.subTest(bits):
+                data = self._validate(f"from qiskit import QuantumCircuit\nqc = QuantumCircuit({bits})\nqc.h(0)\n")
+                self.assertFalse(data["validation_report"]["is_valid"])
+                self.assertEqual(data["validation_report"]["errors"], [NO_MEASUREMENT])
+                self.assertEqual([op["name"] for op in data["circuit_operations"]], ["h"])
+
+    def test_validate_accepts_a_working_edit(self):
+        data = self._validate(EDITED_CODE)
+        self.assertTrue(data["validation_report"]["is_valid"])
+        self.assertEqual(data["validation_report"]["errors"], [])
+        self.assertIn("Pauli-X", data["circuit_description"])
+
+    def test_failed_run_is_not_marked_valid(self):
+        data = self._execute(self._coin_flipper()["experiment_id"], UNBUILDABLE["gate on a missing qubit"])
+        self.assertEqual(data["execution_result"]["status"], "Failed")
+        self.assertFalse(data["validation_report"]["is_valid"])
+        self.assertEqual(data["validation_report"]["errors"], [data["execution_result"]["error_message"]])
 
     def test_failed_edit_drops_the_old_explanation(self):
         created = self._coin_flipper()

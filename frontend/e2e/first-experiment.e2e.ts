@@ -135,6 +135,22 @@ test('edits and runs code', async ({ page }) => {
   await expect(page.getByText('1024 shots (100.0%)', { exact: true })).toBeVisible();
 });
 
+test('says why code cannot run when it is checked', async ({ page }) => {
+  await openTemplate(page, /^The Quantum Coin Flipper/);
+  await tabTo(page, /^See and edit the code$/);
+  await page.keyboard.press('Enter');
+  await tabTo(page, /^Generated Qiskit Code$/);
+  await page.keyboard.press('Control+A');
+  await page.keyboard.insertText('from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.h(5)\nqc.measure(0, 0)\n');
+
+  await tabTo(page, /^Re-Validate$/, 20, 'Shift+Tab');
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByText('Validation Issues Detected:')).toBeVisible();
+  await expect(page.locator('.error-list')).toContainText('out of range');
+  await expect(page.getByText('Validation Passed')).toHaveCount(0);
+});
+
 test('opens a suggestion after a run', async ({ page }) => {
   await openTemplate(page, /^The Quantum Link/);
   await run(page);

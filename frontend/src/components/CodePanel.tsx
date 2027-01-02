@@ -114,10 +114,10 @@ export const CodePanel: React.FC<CodePanelProps> = ({
           <ShieldCheck className="icon" />
           <div>
             <span className="text-strong">
-              {validationReport.is_valid ? 'Static AST Validation Passed' : 'Validation Issues Detected'}:
+              {validationReport.is_valid ? 'Validation Passed' : 'Validation Issues Detected'}:
             </span>
             {validationReport.is_valid ? (
-              <span> Syntax verified, imports safe, zero offensive patterns.</span>
+              <span> The circuit was built and is ready to run.</span>
             ) : (
               <ul className="error-list">
                 {validationReport.errors.map((err, i) => (

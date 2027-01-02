@@ -6,7 +6,6 @@ from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import JSONResponse
 
 from app.models.schemas import (
-    CircuitOperation,
     CodeAuthor,
     CodeVersionEntry,
     CreateExperimentRequest,
@@ -22,7 +21,8 @@ from app.models.schemas import (
     ValidateCodeRequest,
 )
 from app.services.adapters import AdapterUnavailableError
-from app.services.execution import CircuitBuildError, describe_circuit_code, package_version
+from app.services.circuit_metadata import circuit_operations_from_view
+from app.services.execution import check_circuit, circuit_rejected, package_version
 from app.services.explanation import ExplanationService
 from app.services.export import ExportService
 from app.services.generation import (
@@ -83,42 +83,16 @@ def explain_current_code(record: ExperimentRecord, code: str) -> ExplanationByLe
     return ExplanationService.before_run(code)
 
 
-def apply_circuit_view(
-    record: ExperimentRecord,
-    code: str,
-    circuit_view: SandboxCircuitView | None = None,
-) -> None:
-    report = record.validation_report
-    if report is not None and not report.is_valid:
-        record.circuit_operations = []
-        record.circuit_source_code = code
-        record.circuit_description = "This code did not build a circuit. " + "; ".join(report.errors)
-        return
+def apply_circuit_view(record: ExperimentRecord, code: str, circuit_view: SandboxCircuitView | None) -> None:
+    """Show the circuit when it was built, even if Run would refuse it, or else say why there is none."""
+    record.circuit_source_code = code
     if circuit_view is not None:
         record.circuit_description = circuit_view.description
-        record.circuit_operations = [
-            CircuitOperation(
-                name=op.name,
-                label=op.label,
-                qubits=list(op.qubits),
-                clbits=list(op.clbits),
-                parameters=list(op.parameters),
-                summary=op.summary,
-            )
-            for op in circuit_view.operations
-        ]
-        record.circuit_source_code = code
+        record.circuit_operations = circuit_operations_from_view(circuit_view)
         return
-    try:
-        description, operations = describe_circuit_code(code)
-    except CircuitBuildError as exc:
-        record.circuit_operations = []
-        record.circuit_source_code = code
-        record.circuit_description = str(exc)
-        return
-    record.circuit_description = description
-    record.circuit_operations = operations
-    record.circuit_source_code = code
+    errors = record.validation_report.errors if record.validation_report else []
+    record.circuit_description = " ".join(["This code did not build a circuit.", "; ".join(errors)]).strip()
+    record.circuit_operations = []
 
 
 # RFC 9457 Problem Details Exception Helper
@@ -225,7 +199,10 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
             status_code=400, title="Invalid Request", detail="Either prompt_text or template_id must be provided."
         )
 
+    # A draft that arrives with its circuit has already been built.
     val_report = validate_code(code)
+    if circuit_view is None:
+        val_report, circuit_view = check_circuit(code)
 
     record = ExperimentRecord(
         experiment_id=uuid4(),
@@ -239,7 +216,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
             CodeVersionEntry(version=1, code=code, author="ai", timestamp=datetime.now(UTC).isoformat())
         ],
     )
-    apply_circuit_view(record, code, circuit_view=circuit_view)
+    apply_circuit_view(record, code, circuit_view)
     store.save(record)
     return record
 
@@ -272,7 +249,10 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
     except AdapterUnavailableError as e:
         raise make_problem_exception(400, "Model Adapter Unavailable", str(e)) from e
 
+    # A draft that arrives with its circuit has already been built.
     val_report = validate_code(code)
+    if circuit_view is None:
+        val_report, circuit_view = check_circuit(code)
 
     record.prompt_text = prompt
     record.template_id = matched_experiment_id(code)
@@ -283,7 +263,7 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
     record.provenance = installed_provenance(draft.adapter_id)
     record.updated_at = datetime.now(UTC)
     remember_code_version(record, code, "ai")
-    apply_circuit_view(record, code, circuit_view=circuit_view)
+    apply_circuit_view(record, code, circuit_view)
 
     store.save(record)
     return record
@@ -293,13 +273,13 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
 def validate_user_code(experiment_id: UUID, req: ValidateCodeRequest) -> ExperimentRecord:
     record = require_experiment(experiment_id)
 
-    report = validate_code(req.code)
+    report, circuit_view = check_circuit(req.code)
     record.user_edited_code = req.code
     record.validation_report = report
     record.explanation_by_level = explain_current_code(record, req.code)
     record.updated_at = datetime.now(UTC)
     remember_code_version(record, req.code, "user")
-    apply_circuit_view(record, req.code)
+    apply_circuit_view(record, req.code, circuit_view)
 
     store.save(record)
     return record
@@ -344,14 +324,10 @@ def execute_experiment(
     result.backend_metadata["code_version"] = code_version
     record.execution_result = result
     record.updated_at = datetime.now(UTC)
-    if circuit_view is not None or not report.is_valid:
-        apply_circuit_view(record, code_to_run, circuit_view=circuit_view)
-    elif result.status == ExecutionStatus.FAILED:
-        record.circuit_operations = []
-        record.circuit_source_code = code_to_run
-        record.circuit_description = result.error_message or "The circuit did not run in the local simulator."
-    else:
-        apply_circuit_view(record, code_to_run)
+    if result.status == ExecutionStatus.FAILED and report.is_valid:
+        reason = result.error_message or "The circuit did not run in the local simulator."
+        record.validation_report = circuit_rejected(report, reason)
+    apply_circuit_view(record, code_to_run, circuit_view)
 
     if result.status == ExecutionStatus.COMPLETE:
         if result.raw_result is not None:
