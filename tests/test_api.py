@@ -11,6 +11,7 @@ sys.path.insert(0, str(backend_dir))
 
 from app.api.router import store
 from app.main import app
+from app.models.schemas import ExperimentRecord
 from app.services import execution
 from app.services.execution import NO_MEASUREMENT, check_circuit
 from fastapi.testclient import TestClient
@@ -485,6 +486,32 @@ class TestAPI(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertEqual(response.status_code, 422)
                 self.assertEqual(response.json()["detail"], expected)
+
+    def test_long_input_is_refused_in_plain_english(self):
+        exp_id = self._coin_flipper()["experiment_id"]
+        prompt, code = "flip a coin ".ljust(2_001, "z"), (EDITED_CODE + "#").ljust(20_001, "z")
+        for path, body, message in [
+            ("", {"prompt_text": prompt}, "Prompt must be 2,000 characters or fewer."),
+            (f"/{exp_id}/generate", {"prompt_text": prompt}, "Prompt must be 2,000 characters or fewer."),
+            (f"/{exp_id}/validate", {"code": code}, "Code must be 20,000 characters or fewer."),
+            (f"/{exp_id}/execute", {"code": code}, "Code must be 20,000 characters or fewer."),
+        ]:
+            with self.subTest(path or "create"):
+                resp = self.client.post(f"/v1/experiments{path}", json=body)
+                self.assertEqual(resp.status_code, 422)
+                self.assertEqual(resp.json()["detail"], message)
+                self.assertNotIn("zzz", resp.text)
+
+    def test_input_at_the_limit_is_accepted(self):
+        data = self._validate((EDITED_CODE + "#").ljust(20_000, "z"))
+        self.assertTrue(data["validation_report"]["is_valid"])
+
+    def test_saved_experiment_with_long_text_still_opens(self):
+        record = ExperimentRecord(prompt_text="p" * 3_000, generated_code=EDITED_CODE + "#" * 21_000)
+        store.save(record)
+        resp = self.client.get(f"/v1/experiments/{record.experiment_id}")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.json()["prompt_text"]), 3_000)
 
     def test_two_run_history_keeps_per_run_snapshots(self):
         created = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})

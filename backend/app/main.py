@@ -73,6 +73,8 @@ def describe_validation_errors(errors: Sequence[Any]) -> str:
             messages.append("The request body is not valid JSON.")
         elif error["type"] == "missing":
             messages.append(f"{label} is required.")
+        elif error["type"] == "string_too_long":
+            messages.append(f"{label} must be {error['ctx']['max_length']:,} characters or fewer.")
         elif error["type"] in SAFE_ERROR_TYPES:
             messages.append(f"{error['msg'].replace('Input', label, 1)}.")
         else:

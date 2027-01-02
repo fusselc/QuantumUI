@@ -243,23 +243,30 @@ class ExperimentRecord(PersistBaseModel):
 
 
 # Request & Response API DTOs
+# Limits on new requests only, so saved experiments with longer text still open.
+MAX_PROMPT_CHARACTERS = 2_000
+MAX_CODE_CHARACTERS = 20_000
+
+
 class CreateExperimentRequest(CompatBaseModel):
-    prompt_text: str | None = None
+    prompt_text: str | None = Field(default=None, max_length=MAX_PROMPT_CHARACTERS)
     template_id: str | None = None
 
 
 class GenerateRequest(CompatBaseModel):
-    prompt_text: str | None = None
+    prompt_text: str | None = Field(default=None, max_length=MAX_PROMPT_CHARACTERS)
     model_adapter: str | None = None
 
 
 class ValidateCodeRequest(CompatBaseModel):
-    code: str = Field(..., description="Python Qiskit code to validate.")
+    code: str = Field(..., max_length=MAX_CODE_CHARACTERS, description="Python Qiskit code to validate.")
 
 
 class ExecuteExperimentRequest(CompatBaseModel):
     execution_config: ExecutionConfig | None = None
-    code: str | None = Field(default=None, description="Circuit code currently shown in the editor.")
+    code: str | None = Field(
+        default=None, max_length=MAX_CODE_CHARACTERS, description="Circuit code currently shown in the editor."
+    )
     hardware_confirmation_token: str | None = None
 
 
