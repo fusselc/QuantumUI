@@ -12,6 +12,8 @@ from app.api.router import store
 from app.main import app
 from fastapi.testclient import TestClient
 
+EDITED_CODE = "from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.x(0)\nqc.measure(0, 0)\n"
+
 
 class TestAPI(unittest.TestCase):
     def setUp(self):
@@ -334,6 +336,45 @@ class TestAPI(unittest.TestCase):
         self.assertTrue(matching)
         self.assertEqual(matching[-1]["author"], "user")
         self.assertEqual(run["code_version"], matching[-1]["version"])
+
+    def _coin_flipper(self):
+        return self.client.post("/v1/experiments", json={"template_id": "coin-flipper"}).json()
+
+    def _execute(self, exp_id, code):
+        return self.client.post(f"/v1/experiments/{exp_id}/execute", json={"code": code}).json()
+
+    def test_run_records_code_version(self):
+        created = self._coin_flipper()
+        exp_id = created["experiment_id"]
+        for code, status, expected in [
+            (created["generated_code"], "Complete", 1),
+            (EDITED_CODE, "Complete", 2),
+            ("import os", "Failed", 3),
+        ]:
+            with self.subTest(code=code):
+                data = self._execute(exp_id, code)
+                self.assertEqual(data["execution_result"]["status"], status)
+                version_number = data["execution_result"]["backend_metadata"]["code_version"]
+                self.assertEqual(version_number, expected)
+                self.assertEqual(data["code_version_history"][version_number - 1]["code"], code)
+
+    def test_validating_an_edit_drops_the_old_explanation(self):
+        created = self._coin_flipper()
+        exp_id = created["experiment_id"]
+        self._execute(exp_id, created["generated_code"])
+        validated = self.client.post(f"/v1/experiments/{exp_id}/validate", json={"code": EDITED_CODE}).json()
+        self.assertTrue(validated["explanation_by_level"]["beginner"].startswith("You edited this circuit"))
+
+        notebook = self.client.get(f"/v1/experiments/{exp_id}/export/notebook").json()
+        text = "".join("".join(cell["source"]) for cell in notebook["cells"])
+        self.assertIn("qc.x(0)", text)
+        self.assertNotIn(created["explanation_by_level"]["beginner"], text)
+        self.assertNotIn("|0>:", text)
+
+    def test_failed_edit_drops_the_old_explanation(self):
+        created = self._coin_flipper()
+        failed = self._execute(created["experiment_id"], "import os")
+        self.assertTrue(failed["explanation_by_level"]["beginner"].startswith("You edited this circuit"))
 
     def test_two_run_history_keeps_per_run_snapshots(self):
         created = self.client.post("/v1/experiments", json={"template_id": "coin-flipper"})

@@ -14,6 +14,7 @@ import { ExecutionControlBar } from './components/ExecutionControlBar';
 import { ResultPanel } from './components/ResultPanel';
 import { ResultComparisonPanel, ComparisonRunOption } from './components/ResultComparisonPanel';
 import { SharingPanel } from './components/SharingPanel';
+import { currentCode, hasUncheckedEdit, resultIsStale } from './utils/experimentState';
 import { Atom, Shield, AlertCircle } from 'lucide-react';
 
 function getErrorMessage(err: unknown): string {
@@ -195,7 +196,7 @@ export const App: React.FC = () => {
 
   const handleValidateCode = async () => {
     if (!experiment) return;
-    const codeToValidate = experiment.user_edited_code || experiment.generated_code;
+    const codeToValidate = currentCode(experiment);
     setLoading(true);
     try {
       const updated = await api.validateCode(experiment.experiment_id, codeToValidate);
@@ -213,7 +214,7 @@ export const App: React.FC = () => {
     setErrorMessage(null);
     setLoading(true);
     try {
-      const code = experiment.user_edited_code || experiment.generated_code;
+      const code = currentCode(experiment);
       const updated = await api.executeExperiment(
         experiment.experiment_id,
         { ...experiment.execution_config, backend_id: 'aer_simulator' },
@@ -233,14 +234,13 @@ export const App: React.FC = () => {
     window.open(`${import.meta.env.VITE_API_URL || 'http://localhost:8000/v1'}/experiments/${experiment.experiment_id}/export/notebook`, '_blank');
   };
 
-  const editorCode = experiment
-    ? (experiment.user_edited_code || experiment.generated_code)
-    : '';
-  const circuitIsStale = Boolean(
-    experiment &&
-    experiment.circuit_source_code &&
-    editorCode !== experiment.circuit_source_code
-  );
+  const editorCode = experiment ? currentCode(experiment) : '';
+  const uncheckedEdit = experiment !== null && hasUncheckedEdit(experiment);
+  const staleResult = experiment !== null && resultIsStale(experiment);
+  // The saved explanation describes the last checked code, so it is held back until the edit is
+  // checked, and while counts from older code are on screen.
+  const showsOldCounts = staleResult && Boolean(experiment?.execution_result.raw_result);
+  const explanation = uncheckedEdit || showsOldCounts ? undefined : experiment?.explanation_by_level;
 
   const matchedName =
     experiment && openedFromPrompt && editorCode === experiment.generated_code
@@ -271,7 +271,7 @@ export const App: React.FC = () => {
         </div>
 
         <div className="row">
-          {experiment && <StatusBadge status={experiment.execution_result.status} />}
+          {experiment && <StatusBadge status={staleResult ? 'Draft' : experiment.execution_result.status} />}
         </div>
       </header>
 
@@ -331,12 +331,12 @@ export const App: React.FC = () => {
           <CircuitVisualizer
             operations={experiment?.circuit_operations || []}
             circuitDescription={experiment?.circuit_description}
-            stale={circuitIsStale}
+            stale={uncheckedEdit}
             matchedName={matchedName}
           />
 
           <CodePanel
-            code={experiment ? (experiment.user_edited_code || experiment.generated_code) : ''}
+            code={editorCode}
             isUserEdited={Boolean(experiment?.user_edited_code)}
             onCodeChange={handleCodeChange}
             onValidate={handleValidateCode}
@@ -363,13 +363,14 @@ export const App: React.FC = () => {
 
           <ResultPanel
             result={experiment?.execution_result}
-            explanation={experiment?.explanation_by_level}
+            explanation={explanation}
+            isStale={staleResult}
           />
 
           <ResultComparisonPanel runs={comparisonRuns} />
 
           {experiment && (
-            <SharingPanel onExportNotebook={handleExportNotebook} />
+            <SharingPanel onExportNotebook={handleExportNotebook} hasUncheckedEdit={uncheckedEdit} />
           )}
         </section>
       </main>

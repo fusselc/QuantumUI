@@ -3,8 +3,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { api } from '../api/client';
-import { ExperimentRecord, Template } from '../types';
+import { Template } from '../types';
 import { expectNoAxeViolations } from '../test/axe';
+import { makeCompleteRecord, makeRecord } from '../test/records';
 
 const explanation = { beginner: 'b', intermediate: 'i', technical: 't' };
 
@@ -20,46 +21,6 @@ const bellTemplate: Template = {
   circuit_description: 'Bell circuit.',
   explanation_by_level: explanation,
 };
-
-function makeRecord(templateId: string): ExperimentRecord {
-  return {
-    schema_version: '1.1.0',
-    experiment_id: `exp-${templateId}`,
-    owner_id: 'anonymous_local',
-    created_at: '2026-12-31T00:00:00Z',
-    updated_at: '2026-12-31T00:00:00Z',
-    prompt_text: 'prompt',
-    template_id: templateId,
-    generated_code: 'generated code',
-    code_version_history: [],
-    circuit_operations: [],
-    circuit_source_code: 'generated code',
-    execution_config: {
-      primitive_type: 'Sampler',
-      backend_id: 'aer_simulator',
-      shots: 1024,
-      mode: 'job',
-      transpiler_settings: { optimization_level: 1 },
-    },
-    execution_result: { backend_metadata: {}, status: 'Draft', timestamps: {} },
-    explanation_by_level: explanation,
-    sharing_state: {
-      private: true,
-      repository: false,
-      dataset: false,
-      social: false,
-      research_package: false,
-      consent_timestamps: {},
-    },
-    provenance: {
-      qiskit_version: '1',
-      qiskit_aer_version: '1',
-      adapter_used: 'offline_generator',
-      schema_version: '1.1.0',
-      hardware_confirmed: false,
-    },
-  };
-}
 
 async function renderLoadedApp() {
   const view = render(<App />);
@@ -185,5 +146,47 @@ describe('Template list on small screens', () => {
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveFocus();
+  });
+});
+
+const STALE_NOTICE = 'These results are from before your edit. Run again to update them.';
+
+describe('Editing after a run', () => {
+  it('marks the results as old and holds back the explanation and download', async () => {
+    const user = userEvent.setup();
+    const { container } = await renderLoadedApp();
+    vi.spyOn(api, 'executeExperiment').mockResolvedValue(makeCompleteRecord('quantum-link'));
+    await user.click(screen.getByRole('button', { name: /run on local simulator/i }));
+    await screen.findByRole('status', { name: 'Status: Complete' });
+    const download = screen.getByRole('button', { name: /download jupyter notebook/i });
+    expect(screen.getByText('Written for beginners.')).toBeInTheDocument();
+    expect(download).toBeEnabled();
+
+    const editor = screen.getByLabelText('Generated Qiskit Code');
+    await user.type(editor, '!');
+
+    expect(screen.getByRole('status', { name: 'Status: Draft' })).toBeInTheDocument();
+    expect(screen.getByText(STALE_NOTICE)).toBeInTheDocument();
+    expect(screen.getByText('600 shots (58.6%)')).toBeInTheDocument();
+    expect(screen.queryByText('Written for beginners.')).not.toBeInTheDocument();
+    expect(download).toBeDisabled();
+    await expectNoAxeViolations(container);
+
+    await user.type(editor, '{Backspace}');
+
+    expect(screen.getByRole('status', { name: 'Status: Complete' })).toBeInTheDocument();
+    expect(screen.queryByText(STALE_NOTICE)).not.toBeInTheDocument();
+    expect(screen.getByText('Written for beginners.')).toBeInTheDocument();
+    expect(download).toBeEnabled();
+  });
+
+  it('does not describe an unchecked edit with the old explanation before a run', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    expect(screen.getByText('Written for beginners.')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Generated Qiskit Code'), '!');
+
+    expect(screen.queryByText('Written for beginners.')).not.toBeInTheDocument();
   });
 });

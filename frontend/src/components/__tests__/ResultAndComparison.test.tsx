@@ -131,6 +131,59 @@ describe('ResultPanel noise telemetry and accessibility', () => {
   });
 });
 
+describe('ResultPanel before, after and since a run', () => {
+  const staleNotice = 'These results are from before your edit. Run again to update them.';
+  const failed: ExecutionResult = {
+    backend_metadata: {},
+    status: 'Failed',
+    error_message: 'This circuit did not pass checks.',
+    timestamps: {},
+  };
+
+  it('shows what to expect before a run, at each level', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ResultPanel explanation={sampleExplanation} />);
+
+    expect(screen.getByText('What to expect')).toBeInTheDocument();
+    expect(screen.getByText(sampleExplanation.beginner)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /intermediate/i }));
+    expect(screen.getByText(sampleExplanation.intermediate)).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('explains a finished run without crediting an AI', () => {
+    render(<ResultPanel result={idealResult} explanation={sampleExplanation} />);
+
+    expect(screen.getByText('What this means')).toBeInTheDocument();
+    expect(screen.queryByText('What to expect')).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI Explanation/)).not.toBeInTheDocument();
+  });
+
+  it('announces that results are old in a region that was already on the page', async () => {
+    const { container, rerender } = render(<ResultPanel result={idealResult} explanation={sampleExplanation} />);
+    const region = screen.getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+
+    rerender(<ResultPanel result={idealResult} isStale />);
+
+    expect(region).toHaveTextContent(staleNotice);
+    expect(screen.getAllByText('500 shots (50.0%)')).toHaveLength(2);
+    expect(screen.queryByText('What this means')).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it('drops a failure message that belongs to older code', () => {
+    const { rerender } = render(<ResultPanel result={failed} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('did not pass checks');
+
+    rerender(<ResultPanel result={failed} explanation={sampleExplanation} isStale />);
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(staleNotice)).not.toBeInTheDocument();
+    expect(screen.getByText('What to expect')).toBeInTheDocument();
+  });
+});
+
 describe('ResultComparisonPanel', () => {
   it('shows guidance when fewer than two runs exist and passes axe checks', async () => {
     const { container } = render(<ResultComparisonPanel runs={[comparisonRuns[0]]} />);

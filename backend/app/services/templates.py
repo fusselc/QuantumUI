@@ -4,7 +4,7 @@ TEMPLATES_CATALOG: dict[str, Template] = {
     "coin-flipper": Template(
         template_id="coin-flipper",
         name="The Quantum Coin Flipper",
-        description="Creates a 50/50 superposition on a single qubit using a Hadamard gate, yielding true quantum randomness.",
+        description="Creates a 50/50 superposition on a single qubit using a Hadamard gate. The simulator imitates quantum randomness.",
         difficulty=DifficultyLevel.BEGINNER,
         category="Foundations",
         prompt_text="Create a single-qubit quantum coin flipper using a Hadamard gate, then measure the qubit.",
@@ -24,7 +24,7 @@ TEMPLATES_CATALOG: dict[str, Template] = {
         explanation_by_level=ExplanationByLevel(
             beginner="This experiment places a single coin (qubit) into a spinning state in mid-air (superposition). Until measured, it is in a combination of heads (0) and tails (1). When measured, it lands on 0 or 1 with equal 50% probability.",
             intermediate="A single qubit initialized in state |0> is transformed by the Hadamard gate (H) into the superposition state (|0> + |1>)/sqrt(2). Measurement collapses this wave function with equal probability |c_i|^2 = 0.5 to state |0> or |1>.",
-            technical="Applies unitary operator H = 1/sqrt(2) * [[1, 1], [1, -1]] mapping basis state |0> -> |+>. Computational basis measurement projects the density operator onto |0><0| or |1><1| with equal eigenvalues.",
+            technical="Applies unitary operator H = 1/sqrt(2) * [[1, 1], [1, -1]] mapping basis state |0> -> |+>. Computational basis measurement projects the density operator onto |0><0| or |1><1| with equal probabilities.",
         ),
     ),
     "quantum-link": Template(

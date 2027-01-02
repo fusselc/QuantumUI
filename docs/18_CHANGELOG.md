@@ -19,8 +19,11 @@ All notable changes to QuantumUI are documented in this file. The format is base
 - Small screens (below 768px) now show the template list behind a "Show templates" button, so the circuit is no longer far down the page.
 - `frontend/src/__tests__/styles.test.ts` fails when a component uses a CSS class that no stylesheet defines.
 - The Circuit panel now shows which experiment a prompt matched, for example "Matched: The Quantum Link (Bell State)" or "Matched: GHZ State (3 qubits)", and announces it to screen readers. The label is hidden once the code is edited.
+- The result panel explains a known circuit before it is run, under "What to expect" (`DEC-012`).
 
 ### Fixed
+- Explanations now describe the code that is on screen. Edited circuits no longer get the original circuit's explanation, and no explanation claims that a run "confirms" an effect (`DEC-012`).
+- Results from before an edit are marked as old, the status badge returns to Draft, and the notebook download waits until the edit is validated or run.
 - The offline prompt matcher now refuses, instead of returning a different circuit, when a prompt contains a negation, asks for a qubit count the matched experiment does not have, or asks for noise on an experiment without it. Phrases now match only at the start of a word ("swap gate" no longer matches "p gate").
 - The web page is styled again. Components used about 250 utility class names that no stylesheet defined; they now use plain CSS classes built on the design tokens (`frontend/src/styles/components.css`), with a two-column layout from 768px and 16px body text.
 - Refused prompts and other errors in the page banner are now announced to screen readers, and scrolling diagrams and tables can be scrolled by keyboard.

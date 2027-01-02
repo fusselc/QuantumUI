@@ -78,6 +78,15 @@ describe('SharingPanel (local-only scaffolding)', () => {
     expect(onExportNotebook).toHaveBeenCalledTimes(1);
   });
 
+  it('explains why an unchecked edit cannot be downloaded yet', async () => {
+    const { container } = render(<SharingPanel onExportNotebook={vi.fn()} hasUncheckedEdit />);
+
+    const download = screen.getByRole('button', { name: /download jupyter notebook/i });
+    expect(download).toBeDisabled();
+    expect(download).toHaveAccessibleDescription('Validate or run your edit to include it.');
+    await expectNoAxeViolations(container);
+  });
+
   it('has no axe accessibility violations', async () => {
     const { container } = render(<SharingPanel onExportNotebook={vi.fn()} />);
 

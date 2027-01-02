@@ -183,14 +183,12 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
             )
         prompt = req.prompt_text or t.prompt_text
         code = t.qiskit_code
-        expl = t.explanation_by_level
     elif req.prompt_text:
         prompt = req.prompt_text
         try:
             draft = adapter.generate_code(prompt)
             code = draft.code
             circuit_view = draft.circuit_view
-            expl = draft.explanation_by_level
             adapter_used = draft.adapter_id
         except SafetyPolicyException as e:
             raise make_problem_exception(
@@ -224,7 +222,7 @@ def create_experiment(req: CreateExperimentRequest) -> ExperimentRecord:
         template_id=req.template_id or matched_experiment_id(code),
         generated_code=code,
         validation_report=val_report,
-        explanation_by_level=expl,
+        explanation_by_level=ExplanationService.before_run(code),
         provenance=installed_provenance(adapter_used),
         code_version_history=[
             CodeVersionEntry(version=1, code=code, author="ai", timestamp=datetime.now(UTC).isoformat())
@@ -256,7 +254,6 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
         draft = adapter.generate_code(prompt)
         code = draft.code
         circuit_view = draft.circuit_view
-        expl = draft.explanation_by_level
     except SafetyPolicyException as e:
         raise make_problem_exception(400, "Safety Policy Rejection", str(e)) from e
     except UnrecognizedPromptError as e:
@@ -271,7 +268,7 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
     record.generated_code = code
     record.user_edited_code = None
     record.validation_report = val_report
-    record.explanation_by_level = expl
+    record.explanation_by_level = ExplanationService.before_run(code)
     record.provenance = installed_provenance(draft.adapter_id)
     record.updated_at = datetime.now(UTC)
     remember_code_version(record, code, "ai")
@@ -288,6 +285,7 @@ def validate_user_code(experiment_id: UUID, req: ValidateCodeRequest) -> Experim
     report = validate_code(req.code)
     record.user_edited_code = req.code
     record.validation_report = report
+    record.explanation_by_level = ExplanationService.before_run(req.code)
     record.updated_at = datetime.now(UTC)
     remember_code_version(record, req.code, "user")
     apply_circuit_view(record, req.code)
@@ -331,6 +329,9 @@ def execute_experiment(
         config=record.execution_config,
     )
 
+    # Recorded for failed runs too, so the page can tell when a result is older than the code.
+    code_version, version_author = _resolve_code_version(record, code_to_run, author)
+    result.backend_metadata["code_version"] = code_version
     record.execution_result = result
     record.updated_at = datetime.now(UTC)
     if circuit_view is not None or not report.is_valid:
@@ -344,7 +345,6 @@ def execute_experiment(
 
     if result.status == ExecutionStatus.COMPLETE:
         if result.raw_result is not None:
-            code_version, version_author = _resolve_code_version(record, code_to_run, author)
             completed_at = result.timestamps.get("completed_at") or datetime.now(UTC).isoformat()
             record.execution_history.append(
                 ExecutionRunRecord(
@@ -365,12 +365,9 @@ def execute_experiment(
                     hardware_confirmed=False,
                 )
             )
-        record.explanation_by_level = ExplanationService.generate_explanation(
-            prompt=record.prompt_text,
-            circuit_code=code_to_run,
-            result=result,
-            backend_id=record.execution_config.backend_id,
-        )
+        record.explanation_by_level = ExplanationService.generate_explanation(code_to_run, result)
+    else:
+        record.explanation_by_level = ExplanationService.before_run(code_to_run)
 
     store.save(record)
     return record

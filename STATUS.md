@@ -7,7 +7,7 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 - **Repository:** `https://github.com/fusselc/QuantumUI`
 - **Current version:** `0.1.0` (local simulator lab)
 - **Active phase:** Phase 0 (Foundation) closing & Phase 1 (Private Simulator Lab MVP) gap-closing (`DEC-006`)
-- **Last updated:** 2026-12-31 (U5 completed; U8 styling completed, rest of U8 open; architecture review remains unsigned)
+- **Last updated:** 2027-01-02 (U5 completed; U8 styling and truthful results completed, rest of U8 open; architecture review remains unsigned)
 
 ## What Is Built Today (v0.1.0 Baseline + Early Phase 2 Features)
 
@@ -49,9 +49,10 @@ QuantumUI/
 │   ├── api/client.ts               # Typed API client
 │   ├── types/index.ts              # Shared TypeScript interfaces
 │   ├── utils/lineDiff.ts           # Pure-TypeScript LCS line diff helper
+│   ├── utils/experimentState.ts    # Editor code, unchecked edits, and stale results
 │   ├── styles/                     # WCAG 2.2 AA design tokens
 │   └── components/                 # StatusBadge, PromptBox, TemplateCard, CircuitVisualizer, CodePanel, CodeDiffPanel, ExecutionControlBar, ResultPanel, ResultComparisonPanel, ScrollRegion, SharingPanel
-├── tests/                          # Backend pytest suite (test_adapter_conformance, test_api, test_ci_guards, test_container_runner, test_execution, test_execution_sandbox, test_experiment_schema, test_generation, test_golden_eval, test_sandbox_contract, test_store_and_export, test_validation) + integration/test_docker_sandbox.py + evals/ (golden_prompts.json, runner.py) + fixtures/experiment_records/
+├── tests/                          # Backend pytest suite (test_adapter_conformance, test_api, test_ci_guards, test_container_runner, test_execution, test_execution_sandbox, test_experiment_schema, test_explanation, test_generation, test_golden_eval, test_sandbox_contract, test_store_and_export, test_validation) + integration/test_docker_sandbox.py + evals/ (golden_prompts.json, runner.py) + fixtures/experiment_records/
 └── docs/                           # Reference specs (00_PROJECT.md .. 21_FRONTEND.md) & reviews/
 ```
 
@@ -83,7 +84,7 @@ Latest recorded main verification: [Dec. 24 CI run](https://github.com/fusselc/Q
 7. ~~**U5 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.~~ *(Completed)*
 8. **U6 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
 9. **U7 (`feature/orchestration-flow`):** Add `ExperimentOrchestrator` enforcing explicit approval and no-implicit-escalation boundaries, and align `/v1/` endpoints. Synthetic local `X-RateLimit-*` placeholder headers have already been removed; remaining U7 work is orchestration and approval.
-10. **U8 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol (`<=10 min` exit evidence). *Partly done: token-based CSS, two-column layout, and small-screen template toggle. Still open: first-experiment flow alignment, keyboard-only tests, and the usability protocol.*
+10. **U8 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol (`<=10 min` exit evidence). *Partly done: token-based CSS, two-column layout, small-screen template toggle, and results and explanations that follow the code on screen (`DEC-012`). Still open: first-experiment flow alignment, keyboard-only tests, and the usability protocol.*
 
 ### Early Phase 2 Features Already In Tree
 - Noise-oriented local Aer templates (`NoiseModel` execution, telemetry, and 3-level explanations)
