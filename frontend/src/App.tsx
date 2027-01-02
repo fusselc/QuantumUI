@@ -178,6 +178,8 @@ export const App: React.FC = () => {
   };
 
   const handleChooseTemplate = (tpl: Template) => {
+    // One request at a time: a late response would replace whatever was opened after it.
+    if (loading) return;
     // On small screens the list closes, so move focus to its button before the card disappears.
     // On wide screens the button is not shown, so focus stays on the card.
     setTemplatesOpen(false);
@@ -200,7 +202,8 @@ export const App: React.FC = () => {
     setLoading(true);
     try {
       const updated = await api.validateCode(experiment.experiment_id, codeToValidate);
-      setExperiment(updated);
+      // The server only learns the shot count from a run, so keep the one on screen.
+      setExperiment({ ...updated, execution_config: experiment.execution_config });
       upsertExperimentHistory(updated);
     } catch (err) {
       setErrorMessage(getErrorMessage(err));
@@ -325,6 +328,7 @@ export const App: React.FC = () => {
                 key={tpl.template_id}
                 template={tpl}
                 isSelected={selectedTemplate?.template_id === tpl.template_id}
+                isDisabled={loading}
                 onSelect={handleChooseTemplate}
               />
             ))}
@@ -349,6 +353,7 @@ export const App: React.FC = () => {
               onValidate={handleValidateCode}
               validationReport={experiment.validation_report}
               isLoading={loading}
+              hasUncheckedEdit={uncheckedEdit}
             />
           )}
 

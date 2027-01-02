@@ -4,6 +4,7 @@ These are deliberately narrow text rules. They compare a prompt with the code it
 ever refuse; they never change the circuit.
 """
 
+import math
 import re
 
 NUMBER_WORDS = {
@@ -43,73 +44,145 @@ GATES = [  # (name, Qiskit method, pattern)
     ("RZ", "rz", rf"{_START}rz\b"),
 ]
 
-_COUNT = rf"(\d[\d,]*k?|{'|'.join(NUMBER_WORDS)})"
-SHOTS = [
-    rf"\b{_COUNT}\s+(?:shots?|trials?|runs?|repetitions?|samples?)\b",
-    rf"\bshots?(?:\s+count)?\s*(?:=|:|to|of)\s*{_COUNT}\b",
-    rf"\b(?:measure|flip|toss|run|repeat|sample)\b[^.]*?\b{_COUNT}\s+times\b",
+# Any count that is not plain digits or a small number word is simply "not the default".
+_COUNT = (
+    rf"(\d[\d,.]*k?(?: (?:hundred|thousand|million))?|{'|'.join(NUMBER_WORDS)}"
+    r"|eleven|twelve|fifteen|twenty|thirty|fifty|(?:a |one )?(?:dozen|hundred|thousand|million))"
+)
+RUN_COUNTS = [
+    rf"\b{_COUNT}[ -](?:runs?|(?:(?:quantum )?coin )?(?:flips?|toss(?:es)?))\b",
 ]
+SHOT_COUNTS = [
+    rf"\b{_COUNT}[ -](?:shots?|trials?|repetitions?|samples?)\b",
+    rf"\bshots?(?: count)? ?(?:=|:|to|of) ?{_COUNT}\b",
+    r"\bshots? (\d[\d,]{2,}k?)\b",
+]
+MEASUREMENT_COUNT = rf"\b{_COUNT} measurements?\b"
+REPEATS = rf"\b(?:measure|flip|toss|run|repeat|sample)\w*\b([^.]*?)\b(?:{_COUNT} times|(\d[\d,]*) ?x|(twice))\b"
+HADAMARD_LAST = r"(?:hadamards?|\bh)(?: gates?)? $"
 HARDWARE = (
     r"\b(?:real|actual|physical)\s+(?:\w+\s+){0,2}"
     r"(?:hardware|devices?|computers?|machines?|processors?|chips?|qpus?)\b"
     r"|\bibm\w*|\bqpus?\b|\bquantum hardware\b"
 )
-# Only where a clause starts: "gate noise can reduce entanglement" is a question, not an edit.
+# "and reduce" can continue a question ("how noise can add errors and reduce entanglement").
 CHANGE = (
-    r"(?:^|[,.;:]\s*|\b(?:and|then|but|also|please)\s+)"
+    r"(?:^|[,.;:] ?|\b(?:and|then|but|also|please) )"
     r"(?:increase|decrease|lower|raise|reduce|replace)\b"
 )
+QUESTION = r"\b(?:how|why|whether|(?:can|could|will|would)(?! (?:you|we|i)\b)|may|might)\b[^.;:]*$"
 
-PI_ANGLE = r"(-?)(\d*)\s*\*?\s*(?<![a-z])(?:pi|π)(?![a-z])\s*(?:/\s*(\d+))?"
-DEGREES = r"(-?\d+(?:\.\d+)?)\s*(?:°|degrees?\b|deg\b)"
+PI_ANGLE = (
+    r"(-?)(\d{0,6}(?:\.\d{1,6})?) ?\*? ?(?<![a-z])(?:pi|π)(?![a-z])"
+    r"(?: ?(?:/|over|divided by) ?(\d{1,6}))?"
+)
+DEGREES = r"(-?\d+(?:\.\d+)?) ?(?:°|degrees?\b|deg\b)"
+RADIANS = r"(-?\d*\.?\d+) ?(?:radians?|rad)\b"
 CODE_ANGLE = r"math\.pi(?: / (\d+))?"
+ANGLE_TOLERANCE = 0.002  # in units of pi, so "0.785 radians" counts as pi/4
 
-PROBABILITY = r"(?<![\w.])0?\.50?\s+(?:probability|chance)"
-DECIMAL = r"(?<![\w.])\d*\.\d+(?![\w.])(?!\s*(?:°|deg))"
-PERCENT = r"(\d+(?:\.\d+)?)\s*(?:%|percent\b)"
+# The chance of an outcome, which the circuit decides, as opposed to an error rate in its code.
+_VALUE = r"(\d+(?:\.\d+)? ?(?:%|percent\b)|(?<![\w.])\d*\.\d+)"
+_OF_ERROR = r"(?! (?:of|that) (?:\w+ ){0,3}(?:errors?|noise|damping|decoherence|bit[ -]flip))"
+CHANCES = [
+    rf"{_VALUE} (?:probability|chance|odds|likelihood|heads|tails|each|of the time)\b{_OF_ERROR}",
+    r"(?<!error )(?<!flip )(?<!noise )\b(?:probability|chance|odds|likelihood)"
+    rf"(?: of (?!errors?\b|noise\b|flip)[a-z]\w*)?(?: of| is| at| =)? {_VALUE}",
+]
+DECIMAL = r"(?<![\w.])\d*\.\d+(?![\w.])"
+PERCENT = r"(\d+(?:\.\d+)?) ?(?:%|percent\b)"
 CODE_DECIMAL = r"(?<![\w.])\d*\.\d+"
 
 
-def _count(text: str) -> int:
-    if text in NUMBER_WORDS:
-        return NUMBER_WORDS[text]
+def _count(text: str) -> int | None:
+    """The number asked for, or None when it is only known to be some other amount."""
     digits = text.replace(",", "")
-    return int(digits[:-1]) * 1000 if digits.endswith("k") else int(digits)
+    return int(digits) if re.fullmatch(r"\d{1,9}", digits) else NUMBER_WORDS.get(text)
 
 
-def _requested_angles(prompt_lower: str) -> set[float]:
-    """Angles in the prompt, in units of pi."""
-    angles = {float(degrees) / 180 for degrees in re.findall(DEGREES, prompt_lower)}
-    for sign, multiple, divisor in re.findall(PI_ANGLE, prompt_lower):
-        # A zero divisor is not an angle any circuit here has, so it stays unmatched.
-        size = float(multiple or 1) / float(divisor or 1) if float(divisor or 1) else float("inf")
-        angles.add(-size if sign else size)
-    return angles
+def _asks_for_other_shots(text: str, code: str) -> bool:
+    allowed = {DEFAULT_SHOTS}
+    if any(_count(found) not in allowed for pattern in SHOT_COUNTS for found in re.findall(pattern, text)):
+        return True
+    # "A single run" means this experiment once, not one shot.
+    if any(_count(found) not in allowed | {1} for pattern in RUN_COUNTS for found in re.findall(pattern, text)):
+        return True
+    # "Two measurements" on two qubits describes the circuit.
+    size = re.search(r"QuantumCircuit\((\d+)", code)
+    qubits = {int(size.group(1))} if size else set()
+    if any(_count(found) not in allowed | {1} | qubits for found in re.findall(MEASUREMENT_COUNT, text)):
+        return True
+    for between, times, multiple, twice in re.findall(REPEATS, text):
+        count = 2 if twice else _count(times or multiple)
+        # "Applying the Hadamard two times" describes a circuit with two Hadamards.
+        if count not in allowed and not (re.search(HADAMARD_LAST, between) and count == code.count("qc.h(")):
+            return True
+    return False
+
+
+def _asks_for_a_change(text: str) -> bool:
+    for match in re.finditer(CHANGE, text):
+        continues = match.group().startswith((",", "and ", "but ", "also "))
+        if not (continues and re.search(QUESTION, text[: match.start()])):
+            return True
+    return False
+
+
+def _take_angles(text: str) -> tuple[list[float], str]:
+    """Return the angles in the prompt, in units of pi, and the prompt without them."""
+    angles = [float(degrees) / 180 for degrees in re.findall(DEGREES, text)]
+    angles += [float(radians) / math.pi for radians in re.findall(RADIANS, text)]
+    for sign, multiple, divisor in re.findall(PI_ANGLE, text):
+        # No circuit has an angle divided by zero, so that stays unmatched.
+        size = float(multiple or 1) / float(divisor or 1) if float(divisor or 1) else math.inf
+        angles.append(-size if sign else size)
+    for pattern in (DEGREES, RADIANS, PI_ANGLE):
+        text = re.sub(pattern, " ", text)
+    return angles, text
+
+
+def _fraction(value: str) -> float:
+    percent = re.match(PERCENT, value)
+    return float(percent.group(1)) / 100 if percent else float(value)
+
+
+def _asks_for_another_value(text: str, code: str) -> bool:
+    in_code = {float(value) for value in re.findall(CODE_DECIMAL, code)}
+    # Two Hadamards undo each other, so that outcome is certain; the other circuits split evenly.
+    outcomes = {0.0, 1.0} if code.count("qc.h(0)") == 2 else {0.5}
+    for pattern in CHANCES:
+        if any(_fraction(value) not in outcomes | in_code for value in re.findall(pattern, text)):
+            return True
+        text = re.sub(pattern, " ", text)
+    values = {float(value) for value in re.findall(DECIMAL, text)}
+    if "noise_model" in code:
+        values |= {float(value) / 100 for value in re.findall(PERCENT, text)}
+    return bool(values - in_code)
 
 
 def unmet_request(prompt_lower: str, code: str) -> tuple[str, str] | None:
     """Return (reason, hint) for the first request that `code` does not meet, or None."""
-    if re.search(HARDWARE, prompt_lower):
+    text = re.sub(r"\s+", " ", prompt_lower)
+
+    if re.search(HARDWARE, text):
         return "This offline lab cannot use real quantum hardware", HARDWARE_HINT
 
-    shots = {_count(found) for pattern in SHOTS for found in re.findall(pattern, prompt_lower)}
-    if shots - {DEFAULT_SHOTS}:
+    if _asks_for_other_shots(text, code):
         return "Your prompt asks for a number of shots, which this offline lab cannot set from a prompt", SHOTS_HINT
 
-    if re.search(CHANGE, prompt_lower):
+    if _asks_for_a_change(text):
         return "This offline lab cannot change a circuit from a prompt", EDIT_HINT
 
     for name, method, pattern in GATES:
-        if re.search(pattern, prompt_lower) and f"qc.{method}(" not in code:
+        if re.search(pattern, text) and f"qc.{method}(" not in code:
             return f"Your prompt mentions the {name} gate, but the closest experiment does not use it", EDIT_HINT
 
-    if _requested_angles(prompt_lower) - {1 / float(divisor or 1) for divisor in re.findall(CODE_ANGLE, code)}:
+    angles, text = _take_angles(text)
+    code_angles = [1 / float(divisor or 1) for divisor in re.findall(CODE_ANGLE, code)]
+    if any(all(abs(angle - known) > ANGLE_TOLERANCE for known in code_angles) for angle in angles):
         return "Your prompt mentions an angle that the closest experiment does not use", EDIT_HINT
 
-    values = {float(value) for value in re.findall(DECIMAL, re.sub(PROBABILITY, " ", prompt_lower))}
-    if "noise_model" in code:
-        values |= {float(value) / 100 for value in re.findall(PERCENT, prompt_lower)}
-    if values - {float(value) for value in re.findall(CODE_DECIMAL, code)}:
+    if _asks_for_another_value(text, code):
         return "Your prompt mentions a value that the closest experiment does not use", EDIT_HINT
 
     return None

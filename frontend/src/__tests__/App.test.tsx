@@ -268,3 +268,59 @@ describe('Code editor', () => {
     await waitFor(() => expect(editor).not.toHaveAttribute('readonly'));
   });
 });
+
+describe('Requests and local changes', () => {
+  it('runs the shot count on screen after validating', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    // The server still holds the shot count from the last run.
+    vi.spyOn(api, 'validateCode').mockResolvedValue(makeRecord('quantum-link'));
+    const execute = vi.spyOn(api, 'executeExperiment').mockResolvedValue(makeCompleteRecord('quantum-link'));
+    const shots = screen.getByLabelText(/shots/i);
+
+    await user.clear(shots);
+    await user.type(shots, '500');
+    await user.click(screen.getByRole('button', { name: /re-validate/i }));
+    const run = screen.getByRole('button', { name: /run on local simulator/i });
+    await waitFor(() => expect(run).toBeEnabled());
+    await user.click(run);
+
+    expect(shots).toHaveDisplayValue('500');
+    expect(execute.mock.calls[0][1]).toMatchObject({ shots: 500 });
+  });
+
+  it('ignores template clicks while a request is in progress', async () => {
+    const user = userEvent.setup();
+    await renderLoadedApp();
+    await openTemplate(user);
+    let finish: (record: ExperimentRecord) => void = () => {};
+    vi.spyOn(api, 'executeExperiment').mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await user.click(screen.getByRole('button', { name: /run on local simulator/i }));
+
+    const card = screen.getByRole('button', { name: /The Quantum Link/ });
+    expect(card).toHaveAttribute('aria-disabled', 'true');
+    await user.click(card);
+    expect(api.createExperiment).toHaveBeenCalledTimes(1);
+
+    finish(makeCompleteRecord('quantum-link'));
+    await waitFor(() => expect(card).not.toHaveAttribute('aria-disabled', 'true'));
+  });
+
+  it('does not show an old check result beside an unchecked edit', async () => {
+    const user = userEvent.setup();
+    const report = {
+      is_valid: true, syntax_passed: true, imports_passed: true, safety_passed: true, circuit_valid: true,
+      errors: [], unauthorized_imports: [], blocked_keywords: [],
+    };
+    vi.mocked(api.createExperiment).mockResolvedValue(makeRecord('quantum-link', { validation_report: report }));
+    await renderLoadedApp();
+    const editor = await openTemplate(user);
+    expect(screen.getByText(/Static AST Validation Passed/)).toBeInTheDocument();
+
+    await user.type(editor, 'import os');
+
+    expect(screen.queryByText(/Static AST Validation Passed/)).not.toBeInTheDocument();
+    expect(screen.getByText('Not checked since your edit. Validate or run it to check it.')).toBeInTheDocument();
+  });
+});

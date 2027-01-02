@@ -14,6 +14,7 @@ from app.models.schemas import (
     ExecutionRunRecord,
     ExecutionStatus,
     ExperimentRecord,
+    ExplanationByLevel,
     GenerateRequest,
     Provenance,
     Template,
@@ -70,6 +71,16 @@ def _resolve_code_version(record: ExperimentRecord, code: str, fallback_author: 
         if entry.code == code:
             return entry.version, entry.author
     return max(len(record.code_version_history), 1), fallback_author
+
+
+def explain_current_code(record: ExperimentRecord, code: str) -> ExplanationByLevel:
+    """Include the counts when the last finished run used exactly this code."""
+    result = record.execution_result
+    version = result.backend_metadata.get("code_version")
+    ran = next((entry.code for entry in record.code_version_history if entry.version == version), None)
+    if result.status == ExecutionStatus.COMPLETE and ran == code:
+        return ExplanationService.generate_explanation(code, result)
+    return ExplanationService.before_run(code)
 
 
 def apply_circuit_view(
@@ -268,7 +279,7 @@ def regenerate_code(experiment_id: UUID, req: GenerateRequest | None = None) -> 
     record.generated_code = code
     record.user_edited_code = None
     record.validation_report = val_report
-    record.explanation_by_level = ExplanationService.before_run(code)
+    record.explanation_by_level = explain_current_code(record, code)
     record.provenance = installed_provenance(draft.adapter_id)
     record.updated_at = datetime.now(UTC)
     remember_code_version(record, code, "ai")
@@ -285,7 +296,7 @@ def validate_user_code(experiment_id: UUID, req: ValidateCodeRequest) -> Experim
     report = validate_code(req.code)
     record.user_edited_code = req.code
     record.validation_report = report
-    record.explanation_by_level = ExplanationService.before_run(req.code)
+    record.explanation_by_level = explain_current_code(record, req.code)
     record.updated_at = datetime.now(UTC)
     remember_code_version(record, req.code, "user")
     apply_circuit_view(record, req.code)

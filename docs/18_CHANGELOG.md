@@ -27,7 +27,8 @@ All notable changes to QuantumUI are documented in this file. The format is base
 - Every suggestion chip now opens a different working experiment. Before, 13 of the 22 chips were refused and 5 opened a circuit without the change they described.
 - Prompts are refused, with a pointer to the right control, when the matched circuit would ignore part of them: a gate, angle, or value it does not use, a shot count other than 1024, an instruction to change a circuit, or real hardware.
 - Opening the page no longer saves an experiment, and it now says when the local server cannot be reached (`DEC-012`).
-- The code editor can be emptied, is locked while a run is in progress, and shows "Edited by You" only while the code differs from the original. Running the original code again no longer brings a previous edit back.
+- The code editor can be emptied, is locked while a request is in progress (template cards too, so a late response cannot replace newer work), and shows "Edited by You" only while the code differs from the original. Running the original code again no longer brings a previous edit back.
+- The validation result is hidden while an edit is unchecked, so a "passed" message never sits beside code that was not checked.
 - The Shots box can be cleared and retyped, and explains any value that is not a whole number from 1 to 100,000.
 - Empty code and code without a circuit now get a clear message, and invalid API requests are described without server file paths or submitted values.
 - Exported notebooks include cell IDs, so Jupyter tools no longer warn about them.

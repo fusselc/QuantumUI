@@ -74,6 +74,8 @@ Refusals save nothing, as today.
 
 Refined while planning: degrees and percentages were added because they were ignored in the same way as pi angles and decimals. Change words count only as instructions, because refusing them everywhere also refused "Show how gate noise can reduce entanglement", which works today.
 
+Refined after the final review: shot counts are also recognised as "a hundred times", "twice", "100 coin flips" and "1000x". Chances such as "70% heads" are compared with the circuit's own outcome, so "probability 0.5" still opens a coin flip. Change words that continue a question ("how noise can add errors and reduce entanglement") are not instructions.
+
 **Known limit:** this is keyword matching. "Bell state with another Hadamard" still returns a plain Bell state, because the circuit does contain a Hadamard. The "Matched:" label and the circuit table remain the user's check.
 
 ## Part 3: Small bugs

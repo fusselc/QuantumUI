@@ -371,6 +371,16 @@ class TestAPI(unittest.TestCase):
         self.assertNotIn(created["explanation_by_level"]["beginner"], text)
         self.assertNotIn("|0>:", text)
 
+    def test_revalidating_code_that_ran_keeps_its_counts(self):
+        created = self._coin_flipper()
+        exp_id = created["experiment_id"]
+        for code in (created["generated_code"], EDITED_CODE):
+            with self.subTest(code=code):
+                ran = self._execute(exp_id, code)
+                validated = self.client.post(f"/v1/experiments/{exp_id}/validate", json={"code": code}).json()
+                self.assertIn("1024", ran["explanation_by_level"]["beginner"])
+                self.assertEqual(validated["explanation_by_level"], ran["explanation_by_level"])
+
     def test_failed_edit_drops_the_old_explanation(self):
         created = self._coin_flipper()
         failed = self._execute(created["experiment_id"], "import os")

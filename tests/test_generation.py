@@ -1,4 +1,5 @@
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -144,6 +145,21 @@ def test_natural_coin_flip_phrasing(prompt):
         ("phase shift of 45 degrees", "phase-shift"),
         ("phase shift of π/4", "phase-shift"),
         ("readout error of 18%", "readout-error-superposition"),
+        ("Flip a coin with probability 0.5", "coin-flipper"),
+        ("Flip a coin with a probability of 0.5", "coin-flipper"),
+        ("coin flip with 0.5 heads and 0.5 tails", "coin-flipper"),
+        ("Flip a coin that lands heads 50% of the time", "coin-flipper"),
+        ("noisy coin with 50% probability", "readout-error-superposition"),
+        ("Show how gate noise can add errors and reduce entanglement", "noisy-bell-depolarizing"),
+        ("Measure the qubit after applying the Hadamard two times to show interference", "quantum-interference"),
+        ("Run interference by applying Hadamard two times", "quantum-interference"),
+        ("Show interference that gives 0 with 100% probability", "quantum-interference"),
+        ("phase shift of pi over 4", "phase-shift"),
+        ("phase shift of 0.25 pi", "phase-shift"),
+        ("phase shift of pi/4 (0.785 radians)", "phase-shift"),
+        ("Use a single run to show superposition", "coin-flipper"),
+        ("Entangle two qubits and make two measurements", "quantum-link"),
+        ("Bell state with 100% correlation", "quantum-link"),
     ],
 )
 def test_supported_requests_still_work(prompt, template_id):
@@ -170,6 +186,26 @@ def test_supported_requests_still_work(prompt, template_id):
         ("phase shift of 3pi/4", "edit its code"),
         ("phase shift of 90 degrees", "edit its code"),
         ("phase shift of pi/0", "edit its code"),
+        ("Do 100 coin flips", "Shots box"),
+        ("Flip a coin a hundred times", "Shots box"),
+        ("Flip a coin a thousand times", "Shots box"),
+        ("Flip a coin twelve times", "Shots box"),
+        ("Flip a coin twice", "Shots box"),
+        ("Flip a coin 1000x", "Shots box"),
+        ("bell state with 1 million shots", "Shots box"),
+        ("bell state shots 500", "Shots box"),
+        ("bell state with 500 measurements", "Shots box"),
+        ("coin flip using a Hadamard gate, run the Hadamard 100 times", "Shots box"),
+        ("make a biased coin flip with 70% heads", "edit its code"),
+        ("coin flip with 70% probability of heads", "edit its code"),
+        ("coin flip with probability 0.7", "edit its code"),
+        ("noisy Bell with error probability 0.5", "edit its code"),
+        ("noisy Bell with a 50% chance of an error", "edit its code"),
+        ("phase shift of pi over 2", "edit its code"),
+        ("phase shift of 0.5 pi", "edit its code"),
+        ("phase shift of 1.57 radians", "edit its code"),
+        ("Show how noise works, then lower the gate error", "edit its code"),
+        ("Can you make a noisy bell state and lower the error", "edit its code"),
         ("noisy Bell with 0.5 depolarizing error", "edit its code"),
         ("depolarizing bell state with 5% error", "edit its code"),
         ("bell state with 5000 shots", "Shots box"),
@@ -186,6 +222,14 @@ def test_refuses_what_the_circuit_will_not_do(prompt, hint):
         OfflineGenerator().generate_code(prompt)
     assert hint in str(caught.value)
     assert "no circuit was saved" in str(caught.value)
+
+
+def test_long_odd_prompts_are_refused_quickly():
+    started = time.monotonic()
+    for prompt in ("bell state" + " " * 3000 + "with 70% heads", f"bell state with {'9' * 5000} shots"):
+        with pytest.raises(UnrecognizedPromptError):
+            OfflineGenerator().generate_code(prompt)
+    assert time.monotonic() - started < 5
 
 
 def test_gate_refusal_reads_naturally():
