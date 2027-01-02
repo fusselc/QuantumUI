@@ -41,6 +41,7 @@ Unit IDs below follow the current `STATUS.md` numbering. This review remains uns
   - Policy screening patterns are duplicated across `generation.py` and `validation.py` and rely on narrow regex phrases that miss broader cryptographic-attack phrasing.
   - Restricted `exec()` lacks qubit/depth/loop/wall-clock execution caps.
 - **Tracked remediation:** **Unit U6 (`feature/validation-policy`)** — consolidate a shared `PolicyFilter`, add circuit-construction validation, enforce resource and timeout bounds, and add an adversarial policy test suite.
+- **Update 2027-01-02:** Addressed. The shared filter, circuit construction during validation, and the test suite came with `DEC-014`. Qubit, operation, memory, and time limits came earlier with `DEC-008` and `DEC-010`. The "current state" above describes December 2026.
 
 ### 5. Versioned Private-by-Default Experiment Schema (`05_ROADMAP.md`, `09_BACKEND.md`, `DEC-003`)
 - **Current state:** `ExperimentRecord` stores `schema_version="1.0.0"` inside `provenance` and defaults `SharingState.private=True`, but uses `extra="ignore"`, lacks load-time schema version validation/migrations, and stores a separate `private` boolean alongside individual sharing flags that could diverge.

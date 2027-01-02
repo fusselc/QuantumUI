@@ -7,7 +7,7 @@ Live project snapshot for human contributors and AI coding agents (Cursor, Codex
 - **Repository:** `https://github.com/fusselc/QuantumUI`
 - **Current version:** `0.1.0` (local simulator lab)
 - **Active phase:** Phase 0 (Foundation) closing & Phase 1 (Private Simulator Lab MVP) gap-closing (`DEC-006`)
-- **Last updated:** 2027-01-02 (U5 and U8 completed, but the beginner usability sessions have not been run; architecture review remains unsigned)
+- **Last updated:** 2027-01-02 (U5, U6 and U8 completed, but the beginner usability sessions have not been run; architecture review remains unsigned)
 
 ## What Is Built Today (v0.1.0 Baseline + Early Phase 2 Features)
 
@@ -43,7 +43,7 @@ QuantumUI/
 │   │   ├── models/schemas.py       # Pydantic schemas
 │   │   ├── models/json_schema.py   # Canonical ExperimentRecord 1.1.0 JSON Schema export
 │   │   ├── models/experiment_record.v1.1.0.schema.json  # Committed ExperimentRecord JSON Schema
-│   │   └── services/               # validation, generation, prompt_fit, execution, adapters, registry, aer_provider, fake_adapters, circuit_metadata, container_runner, sandbox_policy, sandbox_runner, sandbox_worker, sandbox_contract, noise_serialization, explanation, store, schema_migrate, export, templates
+│   │   └── services/               # policy, validation, generation, prompt_fit, execution, adapters, registry, aer_provider, fake_adapters, circuit_metadata, container_runner, sandbox_policy, sandbox_runner, sandbox_worker, sandbox_contract, noise_serialization, explanation, store, schema_migrate, export, templates
 │   └── sandbox/                    # Option C disposable Linux worker image (Dockerfile, requirements.txt, entrypoint.py) & host-managed AF_UNIX broker (broker.py)
 ├── frontend/e2e/                   # Keyboard-only browser tests (Playwright)
 ├── frontend/src/
@@ -54,7 +54,7 @@ QuantumUI/
 │   ├── utils/glossary.ts           # Terms defined in beginner explanations
 │   ├── styles/                     # WCAG 2.2 AA design tokens
 │   └── components/                 # StatusBadge, PromptBox, TemplateCard, CircuitVisualizer, CodePanel, CodeDiffPanel, ExecutionControlBar, ResultPanel, ResultComparisonPanel, ScrollRegion, SharingPanel, ActionButton, WelcomePanel, ExplanationPanel, CodeSection, TryNextPanel, Definition
-├── tests/                          # Backend pytest suite (test_adapter_conformance, test_api, test_ci_guards, test_container_runner, test_execution, test_execution_sandbox, test_experiment_schema, test_explanation, test_generation, test_golden_eval, test_sandbox_contract, test_store_and_export, test_validation) + integration/test_docker_sandbox.py + evals/ (golden_prompts.json, runner.py) + fixtures/experiment_records/
+├── tests/                          # Backend pytest suite (test_adapter_conformance, test_api, test_ci_guards, test_container_runner, test_execution, test_execution_sandbox, test_experiment_schema, test_explanation, test_generation, test_golden_eval, test_policy, test_sandbox_contract, test_store_and_export, test_validation) + integration/test_docker_sandbox.py + evals/ (golden_prompts.json, runner.py) + fixtures/experiment_records/
 └── docs/                           # Reference specs (00_PROJECT.md .. 22_USABILITY_TEST.md) & reviews/
 ```
 
@@ -84,7 +84,7 @@ Latest recorded main verification: [Dec. 24 CI run](https://github.com/fusselc/Q
 5. ~~**U3b (`fix/sandbox-hardening`):** Harden the local sandbox after U3 — pin exact seeded execution baselines (Unit 1); add the child decompose-expanded 5000-operation gate and runner QPY decoded-length/single-circuit checks (Unit 2); move transpile-depth + Aer simulation into the child in simulate mode with pre-tripwire priming, parent-side counts validation, and the 5s→10s shared timeout (Unit 3, spike-gated); define the ubuntu+windows backend CI matrix (83% floor ubuntu-only, windows report-only) and platform-limits/adversarial completion tests (Unit 4); record the verified end-state in `DEC-008` (amended 2026-12-15), `20_SECURITY.md`, this file, and `18_CHANGELOG.md` (Unit 5).~~ *(Completed on main; Ubuntu and Windows backend jobs passed on the Dec. 24 main CI run)*
 6. ~~**U4 (`feature/experiment-schema-v1`):** Elevate top-level versioned `ExperimentRecord` schema (`1.1.0`), load-time migrations, derived privacy state, committed JSON Schema, and provenance completeness tests.~~ *(Completed)*
 7. ~~**U5 (`feature/adapter-interfaces`):** Define `GenerationAdapter` and `ExecutionProvider` protocols, registry, local Aer provider, deterministic fake adapters, and conformance tests.~~ *(Completed)*
-8. **U6 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.
+8. ~~**U6 (`feature/validation-policy`):** Consolidate shared `PolicyFilter`, add circuit-construction validation and resource/timeout caps, and add adversarial policy tests.~~ *(Completed: `DEC-014`, `services/policy.py`, `tests/test_policy.py`; execution caps came earlier with `DEC-008`/`DEC-010`)*
 9. **U7 (`feature/orchestration-flow`):** Add `ExperimentOrchestrator` enforcing explicit approval and no-implicit-escalation boundaries, and align `/v1/` endpoints. Synthetic local `X-RateLimit-*` placeholder headers have already been removed; remaining U7 work is orchestration and approval.
 10. ~~**U8 (`feature/first-experiment-ui`):** Align first-experiment flow and token-based CSS with `07_UX_SPEC.md`/`08_GUI_SPEC.md` WCAG 2.2 baseline, add keyboard-only tests, and provide a beginner usability test protocol.~~ *(Completed: `DEC-012`, `DEC-013`, `frontend/e2e/`, and `docs/22_USABILITY_TEST.md`)*
 
